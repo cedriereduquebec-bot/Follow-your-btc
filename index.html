@@ -263,6 +263,13 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
    <div id="botTax"></div>
   </div>
  </div>
+ <div class="card" style="margin-top:20px"><h3>Recevoir les signaux sur ton cell</h3>
+  <ol class="note" style="padding-left:20px;margin:0">
+   <li>Installe l'app gratuite <b>ntfy</b> (App Store ou Google Play).</li>
+   <li>Touche « + » et abonne-toi au sujet <b>fybtc-0248632d0416e500</b>. Laisse le serveur par défaut (ntfy.sh).</li>
+   <li>Tu recevras « VENDS » ou « ACHÈTE » à chaque signal, avec le prix. Toucher la notif ouvre cette page.</li>
+  </ol>
+  <p class="note">Tu peux aussi les voir dans un navigateur : <a href="https://ntfy.sh/fybtc-0248632d0416e500">ntfy.sh/fybtc-0248632d0416e500</a></p></div>
  <h3 style="margin-top:20px">Les règles du bot</h3>
  <ul class="l note"><li><b>Petites transactions :</b> il vend tout quand le prix monte de 100 $ US depuis son dernier achat, et rachète tout quand il redescend de 100 $ US depuis sa dernière vente. Il vérifie le prix minute par minute.</li>
  <li><b>Suivre la tendance :</b> il regarde le prix toutes les 15 minutes. Il <b>vend</b> quand la tendance tourne à la baisse : le prix passe sous sa moyenne des 50 dernières périodes, la moyenne courte (20) passe sous la longue (50) et le RSI est sous 45.</li>

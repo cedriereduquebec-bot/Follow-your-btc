@@ -5,6 +5,8 @@
 import fs from 'node:fs';
 
 const FILE = process.argv[2] || 'state.json';
+const NTFY_TOPIC = 'fybtc-0248632d0416e500'; // notifications: app ntfy, s'abonner à ce sujet
+const APP = 'https://cedriereduquebec-bot.github.io/Follow-your-btc/#bot';
 const DAYS = 5;
 
 async function getJSON(u) {
@@ -44,6 +46,7 @@ if (!S) {
 }
 
 const running = now < S.endsAt;
+const nT0 = S.trades.length, nG0 = S.grid ? S.grid.trades.length : 0;
 if (running) {
   for (let i = 0; i < c.length; i++) {
     if (c[i].t <= S.lastT || i < 60) continue;
@@ -79,6 +82,29 @@ try {
 } catch (e) { console.log('grille:', e.message); }
 
 S.equity.push({ t: now, px: spot });
+
+// --- Notifications (ntfy) pour les nouveaux signaux
+async function notify(title, message, tags) {
+  try {
+    await fetch('https://ntfy.sh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: NTFY_TOPIC, title, message, tags, click: APP, priority: 4 }) });
+  } catch (e) { console.log('ntfy:', e.message); }
+}
+const usdFmt = n => Math.round(n).toLocaleString('fr-CA') + ' $ US';
+for (const t of S.trades.slice(nT0)) {
+  await notify((t.side === 'vente' ? 'VENDS' : 'ACHÈTE') + ' — bot Tendance (simulation)',
+    `${t.side === 'vente' ? 'Vente' : 'Achat'} à ${usdFmt(t.px)}. Raison : ${t.why}.`, [t.side === 'vente' ? 'red_circle' : 'green_circle']);
+}
+if (S.grid) {
+  const g = S.grid.trades.slice(nG0);
+  if (g.length) {
+    const v = g.filter(x => x.side === 'vente').length, a = g.length - v, l = g[g.length - 1];
+    await notify('Bot Petites transactions (simulation)',
+      `${v} vente${v > 1 ? 's' : ''}, ${a} achat${a > 1 ? 's' : ''} depuis 10 min. Dernier : ${l.side} à ${usdFmt(l.px)}.`, ['repeat']);
+  }
+}
+if (!S.welcomed) { S.welcomed = true; await notify('Follow Your BTC : notifications activées', 'Tu recevras ici les signaux d\'achat et de vente du bot (simulation).', ['bell']); }
+if (!running && !S.doneNotified) { S.doneNotified = true; await notify('Simulation de 5 jours terminée', 'Ouvre Follow Your BTC pour voir si le bot a battu le fait de garder tes BTC.', ['checkered_flag']); }
 if (S.equity.length > 3000) S.equity = S.equity.filter((_, i) => i % 2 === 0);
 const i = closes.length - 1;
 S.last = { t: now, px: spot, rate, ema20: e20[i], ema50: e50[i], rsi: r[i], running };
