@@ -143,6 +143,27 @@ if (S.grid) {
       `${v} vente${v > 1 ? 's' : ''}, ${a} achat${a > 1 ? 's' : ''} depuis 10 min. Dernier : ${l.side} à ${usdFmt(l.px)}.`, ['repeat']);
   }
 }
+// --- Plan de sortie (vraies alertes sur le vrai prix, pas une simulation)
+try {
+  const plan = JSON.parse(fs.readFileSync(new URL('./plan.json', import.meta.url), 'utf8'));
+  const pc = spot * rate, A = S.planAlerts || (S.planAlerts = { fired: {}, peak: 0 });
+  const cad = n => Math.round(n).toLocaleString('fr-CA') + ' $ CA';
+  const fire = async (key, title, msg, tags) => { if (A.fired[key]) return; A.fired[key] = now; await notify(title, msg, tags); };
+  const first = plan.tranches[0];
+  for (const p of [...plan.nearPct].sort((x, y) => x - y)) {
+    if (pc < first.cad && pc >= first.cad * (1 - p / 100)) { plan.nearPct.filter(q => q > p).forEach(q => { A.fired['near' + q] = A.fired['near' + q] || now; }); }
+    if (pc < first.cad && pc >= first.cad * (1 - p / 100)) await fire('near' + p, `Ton seuil de sortie approche (${p} %)`, `BTC à ${cad(pc)} (${usdFmt(spot)}). Ton premier palier de vente est à ${cad(first.cad)}. Prépare-toi.`, ['eyes']);
+  }
+  for (const t of plan.tranches) {
+    if (pc >= t.cad) await fire(t.id, `VENDS ${t.part} — ${t.label}`, `BTC à ${cad(pc)} (${usdFmt(spot)}). Ton plan : vendre ${t.part} de tes BTC à partir de ${cad(t.cad)}. Fais-le sur ta plateforme.`, ['moneybag']);
+  }
+  if (A.fired[first.id]) {
+    A.peak = Math.max(A.peak || 0, pc);
+    if (pc < first.cad && !A.fired.back) await fire('back', 'Tu redescends sous ton seuil', `BTC à ${cad(pc)}, sous ton palier de ${cad(first.cad)}. Si tu n'as pas encore vendu ta première tranche, c'est ton dernier rappel.`, ['warning']);
+    if (A.peak && pc <= A.peak * (1 - plan.trailPct / 100)) await fire('trail' + Math.round(A.peak), `Recul de ${plan.trailPct} % depuis le sommet`, `Le BTC est passé de ${cad(A.peak)} à ${cad(pc)}. Ton plan dit de vendre ce qui reste pour protéger tes gains.`, ['rotating_light']);
+  }
+  A.lastCad = pc; A.plan = plan;
+} catch (e) { console.log('plan:', e.message); }
 if (!S.welcomed) { S.welcomed = true; await notify('Follow Your BTC : notifications activées', 'Tu recevras ici les signaux d\'achat et de vente du bot (simulation).', ['bell']); }
 if (!running && !S.doneNotified) { S.doneNotified = true; await notify('Simulation de 5 jours terminée', 'Ouvre Follow Your BTC pour voir si le bot a battu le fait de garder tes BTC.', ['checkered_flag']); }
 if (S.equity.length > 3000) S.equity = S.equity.filter((_, i) => i % 2 === 0);

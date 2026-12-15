@@ -224,6 +224,7 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
    <div id="goalBar" style="margin-top:14px"></div>
   </div>
   <div class="card">
+   <div id="sellAlerts" style="margin-bottom:18px"></div>
    <h3>Ta sortie</h3>
    <p class="note" style="margin-top:0">Ton objectif : tout vendre dès que c'est en profit. Le prix de sortie couvre ton coût, les frais de vente et la marge que tu veux.</p>
    <div class="form">
@@ -622,7 +623,7 @@ $('reset').onclick=()=>{if($('reset').dataset.c){S=JSON.parse(JSON.stringify(DEF
 
 /* ---------- bot simulé ---------- */
 const BOT_URL='https://raw.githubusercontent.com/cedriereduquebec-bot/Follow-your-btc/bot-data/state.json';
-async function loadBot(){try{const r=await fetch(BOT_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;BS=await r.json();botErr=false}catch(e){botErr=true}renderBot()}
+async function loadBot(){try{const r=await fetch(BOT_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;BS=await r.json();botErr=false}catch(e){botErr=true}renderBot();if(BS)renderSellAlerts()}
 function botTrades(){return S.botStrat==='tendance'?(BS.trades||[]):((BS.grid&&BS.grid.trades)||[])}
 function botCalc(upTo,pxNowC){
  const B=book(),q=B.q,f=(S.botFee??1)/100;let U=q,cash=0,acb=B.acb*q,fees=0,denied=0;const rows=[];
@@ -654,13 +655,21 @@ function renderRadar(){
  <ul class="l" style="padding-left:18px;margin:0">${(R.news||[]).slice(0,8).map(n=>`<li><a href="${/^https:\/\//.test(n.link)?esc(n.link):'#'}">${esc(n.title)}</a> <span class="note">· ${esc(n.source)}, ${esc(new Date(n.date).toLocaleString(fr,{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'}))}</span> ${n.score>0?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">positif</span>':n.score<0?'<span class="pill" style="color:var(--bad);border-color:var(--bad)">négatif</span>':''}</li>`).join('')}</ul>
  <p class="note" style="margin-top:10px">Le bot de tendance n'achète pas dans l'heure qui précède une annonce majeure (Fed, inflation, emploi). Sources : alternative.me, Forex Factory, CoinDesk, Cointelegraph, Bitcoin Magazine, Decrypt.</p>`;
 }
+function renderSellAlerts(){
+ const A=BS&&BS.planAlerts;if(!A||!A.plan){$('sellAlerts').innerHTML='';return}
+ const r=rate||BS.rate;
+ $('sellAlerts').innerHTML=`<h3>Alertes de vente sur ton cell</h3><p class="note" style="margin-top:0">Le bot surveille le vrai prix 24 h sur 24 et t'envoie une notif ntfy à chaque palier de ton plan.</p>
+ <table><tbody>${A.plan.tranches.map(t=>`<tr><td style="white-space:normal">Vendre ${esc(t.part)}<br><span class="note">${esc(t.label)}</span></td><td>${esc(moneyCAD(t.cad))}<br><span class="note">${esc(usd(t.cad/r))}</span></td><td>${A.fired[t.id]?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">envoyée</span>':'<span class="pill">en attente</span>'}</td></tr>`).join('')}
+ <tr><td style="white-space:normal">Stop suiveur<br><span class="note">après le premier palier, si le prix recule de ${esc(A.plan.trailPct)} % depuis son sommet</span></td><td>${A.peak?esc(moneyCAD(A.peak*(1-A.plan.trailPct/100))):'—'}</td><td><span class="pill">${A.peak?'actif':'pas encore'}</span></td></tr></tbody></table>
+ <p class="note">Avertissements aussi à 10 % et à 5 % du premier palier. Pour changer un palier, demande-le à Claude.</p>`;
+}
 function renderBot(){
  if(!$('v-bot').classList.contains('on')&&BS)return;
  const fee=$('botFee');if(document.activeElement!==fee)fee.value=S.botFee??1;
  [...$('stratSel').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===(S.botStrat||'grille')));
  if(!BS){$('botDay').textContent=botErr?'Pas encore démarré':'Chargement…';
   $('botMsg').innerHTML=botErr?'<div class="banner">Le bot démarre dans les prochaines minutes. Reviens un peu plus tard.</div>':'';return}
- renderRadar();
+ renderRadar();renderSellAlerts();
  if(!book().q){$('botMsg').innerHTML='<div class="banner">Entre ta position pour voir le bot.</div>';return}
  const rateNow=rate||BS.rate,pxU=P.usd||BS.last.px,pxC=pxU*rateNow,now=Date.now(),end=Math.min(now,BS.endsAt);
  const day=Math.min(5,Math.floor((now-BS.startedAt)/864e5)+1),done=now>=BS.endsAt;

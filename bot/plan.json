@@ -1,0 +1,10 @@
+{
+  "note": "Plan de sortie de Frederic. Prix en dollars canadiens par BTC. Le bot envoie une alerte ntfy une seule fois par palier.",
+  "tranches": [
+    { "id": "t1", "cad": 126752, "part": "1/3", "label": "Seuil de rentabilité, frais inclus" },
+    { "id": "t2", "cad": 142879, "part": "1/3", "label": "+15 % sur ton coût" },
+    { "id": "t3", "cad": 161515, "part": "le dernier tiers", "label": "+30 % sur ton coût" }
+  ],
+  "trailPct": 10,
+  "nearPct": [10, 5]
+}
