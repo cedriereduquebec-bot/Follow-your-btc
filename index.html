@@ -657,10 +657,11 @@ function renderRadar(){
 }
 function renderSellAlerts(){
  const A=BS&&BS.planAlerts;if(!A||!A.plan){$('sellAlerts').innerHTML='';return}
- const r=rate||BS.rate;
+ const r=rate||BS.rate,pl=A.plan,lv=t=>t.usd?t.usd:t.cad/r;
  $('sellAlerts').innerHTML=`<h3>Alertes de vente sur ton cell</h3><p class="note" style="margin-top:0">Le bot surveille le vrai prix 24 h sur 24 et t'envoie une notif ntfy à chaque palier de ton plan.</p>
- <table><tbody>${A.plan.tranches.map(t=>`<tr><td style="white-space:normal">Vendre ${esc(t.part)}<br><span class="note">${esc(t.label)}</span></td><td>${esc(moneyCAD(t.cad))}<br><span class="note">${esc(usd(t.cad/r))}</span></td><td>${A.fired[t.id]?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">envoyée</span>':'<span class="pill">en attente</span>'}</td></tr>`).join('')}
- <tr><td style="white-space:normal">Stop suiveur<br><span class="note">après le premier palier, si le prix recule de ${esc(A.plan.trailPct)} % depuis son sommet</span></td><td>${A.peak?esc(moneyCAD(A.peak*(1-A.plan.trailPct/100))):'—'}</td><td><span class="pill">${A.peak?'actif':'pas encore'}</span></td></tr></tbody></table>
+ <table><tbody>${pl.tranches.map(t=>`<tr><td style="white-space:normal">Vendre ${esc(t.part)}<br><span class="note">${esc(t.label)}</span></td><td>${esc(usd(lv(t)))}<br><span class="note">${esc(moneyCAD(lv(t)*r))}</span></td><td>${A.fired[t.id]?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">envoyée</span>':'<span class="pill">en attente</span>'}</td></tr>`).join('')}
+ <tr><td style="white-space:normal">Vendre le reste<br><span class="note">stop suiveur : recul de ${esc(pl.trailPct)} % depuis le sommet, actif après le palier ${esc(String(pl.trailAfter||'t1').slice(1))}</span></td><td>${A.peak?esc(usd(A.peak*(1-pl.trailPct/100))):'—'}</td><td><span class="pill">${A.peak?'actif':'pas encore'}</span></td></tr></tbody></table>
+ ${(pl.dates||[]).length?`<h3 style="font-size:15px;margin-top:14px">Rappels de dates</h3><table><tbody>${pl.dates.map(d=>`<tr><td>${esc(new Date(d.date+'T12:00').toLocaleDateString(fr,{dateStyle:'medium'}))}</td><td style="text-align:start;white-space:normal">${esc(d.title)}</td><td>${A.fired[d.id]?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">envoyé</span>':''}</td></tr>`).join('')}</tbody></table>`:''}
  <p class="note">Avertissements aussi à 10 % et à 5 % du premier palier. Pour changer un palier, demande-le à Claude.</p>`;
 }
 function renderBot(){

@@ -1,10 +1,19 @@
 {
-  "note": "Plan de sortie de Frederic. Prix en dollars canadiens par BTC. Le bot envoie une alerte ntfy une seule fois par palier.",
+  "note": "Plan de sortie, cycle 2027-2030. Paliers en dollars US (sauf le seuil de rentabilité, en CAD). Une alerte ntfy par palier.",
   "tranches": [
-    { "id": "t1", "cad": 126752, "part": "1/3", "label": "Seuil de rentabilité, frais inclus" },
-    { "id": "t2", "cad": 142879, "part": "1/3", "label": "+15 % sur ton coût" },
-    { "id": "t3", "cad": 161515, "part": "le dernier tiers", "label": "+30 % sur ton coût" }
+    { "id": "t1", "cad": 126752, "part": "10 %", "label": "Ton seuil de rentabilité, frais inclus" },
+    { "id": "t2", "usd": 126000, "part": "15 %", "label": "L'ancien record" },
+    { "id": "t3", "usd": 150000, "part": "20 %", "label": "Palier 3" },
+    { "id": "t4", "usd": 180000, "part": "20 %", "label": "Palier 4" },
+    { "id": "t5", "usd": 220000, "part": "20 %", "label": "Ton million" }
   ],
-  "trailPct": 10,
-  "nearPct": [10, 5]
+  "trailPct": 20,
+  "trailAfter": "t3",
+  "nearPct": [10, 5],
+  "dates": [
+    { "id": "d1", "date": "2028-04-15", "title": "Halving du Bitcoin", "msg": "Le halving est autour de maintenant. Historiquement, le sommet arrive 13 à 18 mois plus tard. Revois ton plan de sortie." },
+    { "id": "d2", "date": "2029-04-01", "title": "La fenêtre du sommet s'ouvre", "msg": "Avril à décembre 2029 : zone où les derniers sommets sont arrivés. Respecte tes paliers, ne retarde pas tes ventes." },
+    { "id": "d3", "date": "2029-10-01", "title": "Cœur de la fenêtre du sommet", "msg": "Octobre à décembre 2029 : moment le plus probable du sommet. Le stop suiveur protège tes gains." },
+    { "id": "d4", "date": "2030-01-05", "title": "Vends ce qui reste avant le 31 mars", "msg": "Selon ton plan, tout ce qui reste doit être vendu au plus tard le 31 mars 2030, avant le marché baissier." }
+  ]
 }

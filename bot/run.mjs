@@ -149,18 +149,25 @@ try {
   const pc = spot * rate, A = S.planAlerts || (S.planAlerts = { fired: {}, peak: 0 });
   const cad = n => Math.round(n).toLocaleString('fr-CA') + ' $ CA';
   const fire = async (key, title, msg, tags) => { if (A.fired[key]) return; A.fired[key] = now; await notify(title, msg, tags); };
+  const lvl = t => t.usd ? t.usd * rate : t.cad;           // palier en $ CA
+  const show = t => t.usd ? usdFmt(t.usd) + ' (' + cad(t.usd * rate) + ')' : cad(t.cad) + ' (' + usdFmt(t.cad / rate) + ')';
   const first = plan.tranches[0];
   for (const p of [...plan.nearPct].sort((x, y) => x - y)) {
-    if (pc < first.cad && pc >= first.cad * (1 - p / 100)) { plan.nearPct.filter(q => q > p).forEach(q => { A.fired['near' + q] = A.fired['near' + q] || now; }); }
-    if (pc < first.cad && pc >= first.cad * (1 - p / 100)) await fire('near' + p, `Ton seuil de sortie approche (${p} %)`, `BTC à ${cad(pc)} (${usdFmt(spot)}). Ton premier palier de vente est à ${cad(first.cad)}. Prépare-toi.`, ['eyes']);
+    if (pc < lvl(first) && pc >= lvl(first) * (1 - p / 100)) {
+      plan.nearPct.filter(q => q > p).forEach(q => { A.fired['near' + q] = A.fired['near' + q] || now; });
+      await fire('near' + p, `Ton premier palier de vente approche (${p} %)`, `BTC à ${usdFmt(spot)} (${cad(pc)}). Premier palier : ${show(first)}. Prépare-toi.`, ['eyes']);
+    }
   }
   for (const t of plan.tranches) {
-    if (pc >= t.cad) await fire(t.id, `VENDS ${t.part} — ${t.label}`, `BTC à ${cad(pc)} (${usdFmt(spot)}). Ton plan : vendre ${t.part} de tes BTC à partir de ${cad(t.cad)}. Fais-le sur ta plateforme.`, ['moneybag']);
+    if (pc >= lvl(t)) await fire(t.id, `VENDS ${t.part} — ${t.label}`, `BTC à ${usdFmt(spot)} (${cad(pc)}). Ton plan : vendre ${t.part} de tes BTC à partir de ${show(t)}. Fais-le sur ta plateforme.`, ['moneybag']);
   }
-  if (A.fired[first.id]) {
-    A.peak = Math.max(A.peak || 0, pc);
-    if (pc < first.cad && !A.fired.back) await fire('back', 'Tu redescends sous ton seuil', `BTC à ${cad(pc)}, sous ton palier de ${cad(first.cad)}. Si tu n'as pas encore vendu ta première tranche, c'est ton dernier rappel.`, ['warning']);
-    if (A.peak && pc <= A.peak * (1 - plan.trailPct / 100)) await fire('trail' + Math.round(A.peak), `Recul de ${plan.trailPct} % depuis le sommet`, `Le BTC est passé de ${cad(A.peak)} à ${cad(pc)}. Ton plan dit de vendre ce qui reste pour protéger tes gains.`, ['rotating_light']);
+  if (A.fired[first.id] && pc < lvl(first)) await fire('back', 'Tu redescends sous ton seuil', `BTC à ${usdFmt(spot)}, sous ton premier palier (${show(first)}). Si tu n'as pas vendu ta première tranche, c'est ton dernier rappel.`, ['warning']);
+  if (A.fired[plan.trailAfter || first.id]) {
+    A.peak = Math.max(A.peak || 0, spot);
+    if (spot <= A.peak * (1 - plan.trailPct / 100)) await fire('trail' + Math.round(A.peak), `Recul de ${plan.trailPct} % depuis le sommet : VENDS le reste`, `Le BTC est passé de ${usdFmt(A.peak)} à ${usdFmt(spot)}. Ton plan dit de vendre ce qui reste pour protéger tes gains.`, ['rotating_light']);
+  }
+  for (const d of plan.dates || []) {
+    if (now >= Date.parse(d.date + 'T14:00:00Z')) await fire(d.id, d.title, d.msg, ['calendar']);
   }
   A.lastCad = pc; A.plan = plan;
 } catch (e) { console.log('plan:', e.message); }
