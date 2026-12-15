@@ -657,12 +657,23 @@ function renderRadar(){
 }
 function renderSellAlerts(){
  const A=BS&&BS.planAlerts;if(!A||!A.plan){$('sellAlerts').innerHTML='';return}
- const r=rate||BS.rate,pl=A.plan,lv=t=>t.usd?t.usd:t.cad/r;
+ const r=rate||BS.rate,pl=A.plan,lv=t=>t.usd?t.usd:t.cad/r,B=book(),q=B.q||0,tx=(S.tax||50)/100;
+ let cumB=0,cumC=0,cumCost=0;
+ const rows=pl.tranches.map(t=>{const pc=parseFloat(String(t.part).replace(',','.'))/100||0,b=q*pc,cad=b*lv(t)*r,cost=b*B.acb;cumB+=b;cumC+=cad;cumCost+=cost;
+  return `<tr><td style="white-space:normal">Vendre ${esc(t.part)}<br><span class="note">${esc(t.label)}</span></td><td>${esc(usd(lv(t)))}<br><span class="note">${esc(moneyCAD(lv(t)*r))}</span></td><td>${esc(btc(b))}</td><td><b>${esc(money(cad))}</b><br><span class="note">cumul ${esc(money(cumC))}</span></td><td>${A.fired[t.id]?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">envoyée</span>':'<span class="pill">en attente</span>'}</td></tr>`}).join('');
+ const gain=cumC-cumCost,tax=gain>0?gain*.5*tx:0,rest=q-cumB;
  $('sellAlerts').innerHTML=`<h3>Alertes de vente sur ton cell</h3><p class="note" style="margin-top:0">Le bot surveille le vrai prix 24 h sur 24 et t'envoie une notif ntfy à chaque palier de ton plan.</p>
- <table><tbody>${pl.tranches.map(t=>`<tr><td style="white-space:normal">Vendre ${esc(t.part)}<br><span class="note">${esc(t.label)}</span></td><td>${esc(usd(lv(t)))}<br><span class="note">${esc(moneyCAD(lv(t)*r))}</span></td><td>${A.fired[t.id]?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">envoyée</span>':'<span class="pill">en attente</span>'}</td></tr>`).join('')}
- <tr><td style="white-space:normal">Vendre le reste<br><span class="note">stop suiveur : recul de ${esc(pl.trailPct)} % depuis le sommet, actif après le palier ${esc(String(pl.trailAfter||'t1').slice(1))}</span></td><td>${A.peak?esc(usd(A.peak*(1-pl.trailPct/100))):'—'}</td><td><span class="pill">${A.peak?'actif':'pas encore'}</span></td></tr></tbody></table>
+ <div class="kpis" style="background:var(--line);border-color:var(--line);margin:0 0 12px">
+  <div class="kpi" style="background:var(--panel)"><div class="note">Total reçu si les 5 paliers se déclenchent</div><div class="fig" style="color:var(--ink)">${esc(money(cumC))}</div><small>${esc(btc(cumB))} vendus</small></div>
+  <div class="kpi" style="background:var(--panel)"><div class="note">Gain sur ton coût</div><div class="fig" style="color:${gain>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(gain))}</div><small>coût de cette part : ${esc(money(cumCost))}</small></div>
+  <div class="kpi" style="background:var(--panel)"><div class="note">Impôt estimé</div><div class="fig" style="color:var(--ink)">${esc(money(tax))}</div><small>50 % imposable à ${esc(S.tax)} %</small></div>
+  <div class="kpi" style="background:var(--panel)"><div class="note">Net dans tes poches</div><div class="fig" style="color:var(--ok)">${esc(money(cumC-tax))}</div><small>+ ${esc(btc(rest))} gardés pour le stop suiveur</small></div>
+ </div>
+ <div class="scroll"><table><thead><tr><th>Palier</th><th>Prix</th><th>BTC</th><th>Montant</th><th></th></tr></thead><tbody>${rows}
+ <tr><td style="white-space:normal">Vendre le reste<br><span class="note">stop suiveur : recul de ${esc(pl.trailPct)} % depuis le sommet, actif après le palier ${esc(String(pl.trailAfter||'t1').slice(1))}</span></td><td>${A.peak?esc(usd(A.peak*(1-pl.trailPct/100))):'—'}</td><td>${esc(btc(rest))}</td><td>selon le sommet</td><td><span class="pill">${A.peak?'actif':'pas encore'}</span></td></tr></tbody>
+ <tfoot><tr><td>Total des 5 paliers</td><td></td><td>${esc(btc(cumB))}</td><td>${esc(money(cumC))}</td><td></td></tr></tfoot></table></div>
  ${(pl.dates||[]).length?`<h3 style="font-size:15px;margin-top:14px">Rappels de dates</h3><table><tbody>${pl.dates.map(d=>`<tr><td>${esc(new Date(d.date+'T12:00').toLocaleDateString(fr,{dateStyle:'medium'}))}</td><td style="text-align:start;white-space:normal">${esc(d.title)}</td><td>${A.fired[d.id]?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">envoyé</span>':''}</td></tr>`).join('')}</tbody></table>`:''}
- <p class="note">Avertissements aussi à 10 % et à 5 % du premier palier. Pour changer un palier, demande-le à Claude.</p>`;
+ <p class="note">Montants calculés avec ta quantité et ton coût moyen, au taux de change du jour, avant frais. Avertissements aussi à 10 % et à 5 % du premier palier. Pour changer un palier, demande-le à Claude.</p>`;
 }
 function renderBot(){
  if(!$('v-bot').classList.contains('on')&&BS)return;
