@@ -250,6 +250,7 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
 <div class="view" id="v-bot"><section><div class="wrap">
  <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="margin:0">Bot de trading simulé</h2><span class="pill" id="botDay">Chargement…</span></div>
  <p class="note" style="margin-top:8px">Le bot tourne 24 h sur 24 sur GitHub, même quand ton téléphone est fermé. Il achète et vend <b>en simulation</b> à partir de tes BTC, avec de vrais prix. Aucun vrai argent n'est touché. Après 5 jours, tu compares avec le fait d'avoir simplement gardé tes BTC.</p>
+ <div class="card" id="radar" style="margin-top:14px"><h3>Radar du marché</h3><div id="radarBody" class="note">Chargement…</div></div>
  <div class="ranges" id="stratSel" style="margin-top:12px"><button type="button" data-s="grille">Petites transactions (100 $ US)</button><button type="button" data-s="tendance">Suivre la tendance</button></div>
  <div id="botMsg"></div>
  <div id="feeBox"></div>
@@ -638,12 +639,28 @@ function botCalc(upTo,pxNowC){
  const realized=rows.reduce((s,r)=>s+(r.gain!=null&&!r.den?r.gain:0),0);
  return{val,hold,fees,realized,rows,U,cash,acb,denied};
 }
+function renderRadar(){
+ const R=BS&&BS.radar;if(!R){$('radarBody').textContent='Le radar se remplit au prochain tour du bot.';return}
+ const f=R.fng,col=v=>v<25?'var(--bad)':v<45?'#e5a50a':v<55?'var(--mute)':'var(--ok)';
+ const fngLab={'Extreme Fear':'Peur extrême','Fear':'Peur','Neutral':'Neutre','Greed':'Avidité','Extreme Greed':'Avidité extrême'};
+ const ev=(R.events||[]).filter(e=>e.t>Date.now()-6*36e5).slice(0,6);
+ const mood=R.mood||0,moodTxt=mood>=3?'plutôt positives':mood<=-3?'plutôt négatives':'neutres';
+ $('radarBody').innerHTML=`<div class="kpis" style="background:var(--line);border-color:var(--line);margin:0 0 12px">
+  <div class="kpi" style="background:var(--panel)"><div class="note">Peur et avidité (0 à 100)</div><div class="fig" style="color:${f?col(f.value):'var(--ink)'}">${f?esc(f.value)+' · '+esc(fngLab[f.label]||f.label):'—'}</div><small>${f?'hier : '+esc(f.prev):''}</small></div>
+  <div class="kpi" style="background:var(--panel)"><div class="note">Ton des nouvelles (12 h)</div><div class="fig" style="color:${mood>=3?'var(--ok)':mood<=-3?'var(--bad)':'var(--ink)'}">${esc(moodTxt)}</div><small>score ${esc(mood>0?'+'+mood:mood)}</small></div></div>
+ <h3 style="font-size:15px">Annonces économiques aux États-Unis</h3>
+ ${ev.length?'<table><tbody>'+ev.map(e=>`<tr><td>${esc(new Date(e.t).toLocaleString(fr,{weekday:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</td><td style="text-align:start;white-space:normal">${esc(e.title)} ${e.impact==='High'?'<span class="pill" style="border-color:var(--red);color:var(--red)">majeur</span>':''}</td><td>${e.actual?'réel '+esc(e.actual):e.forecast?'prévu '+esc(e.forecast):''}</td></tr>`).join('')+'</tbody></table>':'<p class="note">Aucune annonce importante à venir cette semaine.</p>'}
+ <h3 style="font-size:15px;margin-top:14px">Dernières nouvelles</h3>
+ <ul class="l" style="padding-left:18px;margin:0">${(R.news||[]).slice(0,8).map(n=>`<li><a href="${/^https:\/\//.test(n.link)?esc(n.link):'#'}">${esc(n.title)}</a> <span class="note">· ${esc(n.source)}, ${esc(new Date(n.date).toLocaleString(fr,{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'}))}</span> ${n.score>0?'<span class="pill" style="color:var(--ok);border-color:var(--ok)">positif</span>':n.score<0?'<span class="pill" style="color:var(--bad);border-color:var(--bad)">négatif</span>':''}</li>`).join('')}</ul>
+ <p class="note" style="margin-top:10px">Le bot de tendance n'achète pas dans l'heure qui précède une annonce majeure (Fed, inflation, emploi). Sources : alternative.me, Forex Factory, CoinDesk, Cointelegraph, Bitcoin Magazine, Decrypt.</p>`;
+}
 function renderBot(){
  if(!$('v-bot').classList.contains('on')&&BS)return;
  const fee=$('botFee');if(document.activeElement!==fee)fee.value=S.botFee??1;
  [...$('stratSel').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===(S.botStrat||'grille')));
  if(!BS){$('botDay').textContent=botErr?'Pas encore démarré':'Chargement…';
   $('botMsg').innerHTML=botErr?'<div class="banner">Le bot démarre dans les prochaines minutes. Reviens un peu plus tard.</div>':'';return}
+ renderRadar();
  if(!book().q){$('botMsg').innerHTML='<div class="banner">Entre ta position pour voir le bot.</div>';return}
  const rateNow=rate||BS.rate,pxU=P.usd||BS.last.px,pxC=pxU*rateNow,now=Date.now(),end=Math.min(now,BS.endsAt);
  const day=Math.min(5,Math.floor((now-BS.startedAt)/864e5)+1),done=now>=BS.endsAt;

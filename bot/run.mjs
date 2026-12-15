@@ -45,6 +45,45 @@ if (!S) {
   console.log('Nouveau départ à', spot);
 }
 
+// --- Radar du marché : peur et avidité, calendrier macro, nouvelles (rafraîchi aux 30 min)
+const POS = ['etf inflow','inflows','approval','approved','adoption','rally','surge','soar','record high','all-time high','bullish','buys bitcoin','reserve','rate cut','cuts rates','accumulat'];
+const NEG = ['hack','exploit','ban','lawsuit','sues','outflow','crash','plunge','sell-off','selloff','liquidat','bearish','fraud','collapse','rate hike','hikes rates','dump','fear'];
+function score(t) { t = t.toLowerCase(); let s = 0; POS.forEach(k => { if (t.includes(k)) s++; }); NEG.forEach(k => { if (t.includes(k)) s--; }); return s; }
+async function getText(u) { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 follow-your-btc-bot' } }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.text(); }
+function rss(xml, source) {
+  const out = [];
+  for (const m of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)) {
+    const it = m[0], g = tag => { const x = it.match(new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)<\\/' + tag + '>')); return x ? x[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, '').trim() : ''; };
+    const title = g('title').replace(/&amp;/g, '&').replace(/&#039;|&#39;/g, "'").replace(/&quot;/g, '"');
+    const link = g('link'), date = Date.parse(g('pubDate')) || now;
+    if (title) out.push({ title, link, source, date, score: score(title) });
+  }
+  return out;
+}
+const RS = S.radar || {};
+if (!RS.t || now - RS.t > 30 * 60e3) {
+  try { const j = await getJSON('https://api.alternative.me/fng/?limit=2'); RS.fng = { value: Number(j.data[0].value), label: j.data[0].value_classification, prev: Number(j.data[1].value) }; } catch (e) { console.log('fng', e.message); }
+  try {
+    const cal = await getJSON('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+    RS.events = cal.filter(e => e.country === 'USD' && (e.impact === 'High' || e.impact === 'Medium'))
+      .map(e => ({ t: Date.parse(e.date), title: e.title, impact: e.impact, forecast: e.forecast, previous: e.previous, actual: e.actual || '' }))
+      .filter(e => e.t > now - 864e5).sort((a, b) => a.t - b.t).slice(0, 12);
+  } catch (e) { console.log('calendrier', e.message); }
+  let news = [];
+  for (const [u, src] of [['https://www.coindesk.com/arc/outboundfeeds/rss/', 'CoinDesk'], ['https://cointelegraph.com/rss', 'Cointelegraph'], ['https://bitcoinmagazine.com/.rss/full/', 'Bitcoin Magazine'], ['https://decrypt.co/feed', 'Decrypt']]) {
+    try { news = news.concat(rss(await getText(u), src)); } catch (e) { console.log('rss', src, e.message); }
+  }
+  { const seen = new Set(); news = news.filter(n => { const k = n.title.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); }
+  news = news.filter(n => /bitcoin|btc|crypto|fed|etf|saylor|strategy|musk|trump|sec/i.test(n.title)).sort((a, b) => b.date - a.date).slice(0, 15);
+  if (news.length) RS.news = news;
+  const recent = (RS.news || []).filter(n => now - n.date < 12 * 36e5);
+  RS.mood = recent.reduce((a, n) => a + n.score, 0);
+  RS.t = now;
+  S.radar = RS;
+}
+// Pas d'achat dans l'heure qui précède une annonce macro majeure aux États-Unis (Fed, inflation, emploi)
+const bigSoon = (S.radar?.events || []).some(e => e.impact === 'High' && e.t > now && e.t - now < 60 * 60e3);
+
 const running = now < S.endsAt;
 const nT0 = S.trades.length, nG0 = S.grid ? S.grid.trades.length : 0;
 if (running) {
@@ -57,7 +96,8 @@ if (running) {
       why.push('tendance baissière (prix sous la moyenne 50, moyenne 20 sous la 50)', 'RSI ' + r[i].toFixed(0));
       S.trades.push({ t: c[i].t, side: 'vente', px, rate, why: why.join(', ') });
       S.inPos = false; S.cooldown = 4;
-    } else if (!S.inPos && e20[i] > e50[i] && px > e20[i] && r[i] > 52) {
+    } else if (!S.inPos && e20[i] > e50[i] && px > e20[i] && r[i] > 52 && !(bigSoon && i === c.length - 1)) {
+      if ((S.radar?.mood || 0) <= -3) why.push('malgré des nouvelles négatives');
       why.push('tendance haussière (moyenne 20 au-dessus de la 50, prix au-dessus)', 'RSI ' + r[i].toFixed(0));
       S.trades.push({ t: c[i].t, side: 'achat', px, rate, why: why.join(', ') });
       S.inPos = true; S.cooldown = 4;
