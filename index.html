@@ -103,9 +103,9 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
 <body>
 <div class="top"><div class="wrap">
  <b style="font-family:'Inter Tight';font-size:18px;color:#fff;white-space:nowrap">Follow Your <span style="color:#e8251a">BTC</span></b>
- <div class="live"><span class="dot" id="dot"></span><span>BTC/USD</span></div>
+ <div class="live"><span class="dot" id="dot"></span><span id="pairLab">BTC/USD</span></div>
  <span class="tprice" id="tusd">—</span>
- <span class="live">CAD <b id="tprice" style="color:#fff">—</b></span>
+ <span class="live"><span id="otherLab">CAD</span> <b id="tprice" style="color:#fff">—</b></span>
  <span id="t24" class="live"></span>
  <span id="tpl" class="live" style="font-weight:600"></span>
  <span id="tage" class="live" style="font-size:12px"></span>
@@ -197,6 +197,11 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
  <h2 style="margin-top:30px">Tes objectifs et tes règles</h2>
  <div class="grid2">
   <div class="card">
+   <h3>Affichage</h3>
+   <div class="form" style="margin-bottom:16px">
+    <label>Prix du bitcoin en<select id="pxCur"><option value="usd">Dollars US</option><option value="cad">Dollars canadiens</option></select></label>
+    <label>Valeur, gains, pertes et impôt en<select id="valCur"><option value="cad">Dollars canadiens</option><option value="usd">Dollars US</option></select></label>
+   </div>
    <div class="form">
     <label>Patrimoine total, BTC inclus ($ CA)<input id="nw" type="number" step="1000" min="0" placeholder="ex. 900000"></label>
     <label>Taux marginal d'impôt (%)<input id="tax" type="number" step="0.1" min="0" max="60"></label>
@@ -272,7 +277,10 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
 const $=id=>document.getElementById(id);
 const fr='fr-CA';
 const usd=n=>isFinite(n)?n.toLocaleString(fr,{maximumFractionDigits:0})+' $ US':'—';
-const money=(n,d=0)=>isFinite(n)?n.toLocaleString(fr,{style:'currency',currency:'CAD',maximumFractionDigits:d,minimumFractionDigits:d}):'—';
+const moneyCAD=(n,d=0)=>isFinite(n)?n.toLocaleString(fr,{style:'currency',currency:'CAD',maximumFractionDigits:d,minimumFractionDigits:d}):'—';
+const money=(n,d=0)=>(typeof S!=='undefined'&&S.valCur==='usd'&&rate)?(isFinite(n)?(n/rate).toLocaleString(fr,{maximumFractionDigits:d,minimumFractionDigits:d})+' $ US':'—'):moneyCAD(n,d);
+const pxShow=c=>(S.pxCur==='cad'||!rate)?moneyCAD(c):usd(c/rate);
+const pxOther=c=>(S.pxCur==='cad')?(rate?usd(c/rate):''):moneyCAD(c)+' CA';
 const sgn=n=>(n>=0?'+':'−')+money(Math.abs(n));
 const pct=n=>isFinite(n)?(n>=0?'+':'−')+Math.abs(n).toLocaleString(fr,{maximumFractionDigits:1})+' %':'—';
 const pa=n=>isFinite(n)?Math.abs(n).toLocaleString(fr,{maximumFractionDigits:1})+' %':'—';
@@ -284,7 +292,7 @@ const pdate=s=>{if(!s)return null;const [y,m,d]=s.split('-').map(Number);return 
 const uid=()=>Math.random().toString(36).slice(2,10);
 
 const DEF={qty:null,cost:null,from:null,nw:null,tax:50,goal:1000000,goalYear:2030,maxPct:40,dd:50,alLow:null,alHigh:null,
- tps:[],hist:[],buys:null,sellFee:1,margin:1,v:2,botFee:1};
+ tps:[],hist:[],buys:null,sellFee:1,margin:1,v:2,botFee:1,pxCur:'usd',valCur:'cad'};
 let S=JSON.parse(JSON.stringify(DEF));
 const LS='fyb-v1';
 try{const s=JSON.parse(localStorage.getItem(LS));if(s)S={...S,...s}}catch(e){}
@@ -344,15 +352,16 @@ function render(){
  const B=book(),p=P.price,v=p*B.q,pl=v-B.c,plp=pl/B.c*100;
  const ex=exitP(B);
  if(isFinite(ex)){const hit=p>=ex,lo=series.length?Math.min(...series.map(x=>x[1])):p*.8,prog=p?Math.max(0,Math.min(100,(p-lo)/(ex-lo)*100)):0;
-  $('exitBox').innerHTML=`<div class="banner" style="border-color:${hit?'#4cc38a':'#e8251a'}"><div class="row" style="justify-content:space-between"><b>${hit?'Ton prix de sortie est atteint':'Prix de sortie à profit'}</b><span style="text-align:end"><b class="fig" style="font-size:24px">${P.usd&&p?esc(usd(ex*P.usd/p)):esc(money(ex))}</b>${P.usd&&p?'<br><span class="note">'+esc(money(ex))+' · au taux du jour</span>':''}</span></div>
+  $('exitBox').innerHTML=`<div class="banner" style="border-color:${hit?'#4cc38a':'#e8251a'}"><div class="row" style="justify-content:space-between"><b>${hit?'Ton prix de sortie est atteint':'Prix de sortie à profit'}</b><span style="text-align:end"><b class="fig" style="font-size:24px">${esc(pxShow(ex))}</b>${rate?'<br><span class="note">'+esc(pxOther(ex))+' · au taux du jour</span>':''}</span></div>
   <div class="bar" style="background:#333a40"><div style="width:${prog}%;background:${hit?'#4cc38a':'#e8251a'}"></div></div>
-  <div class="note">${p?(hit?'Vendre tout maintenant te laisserait environ '+esc(money(netOut(B,p)-B.c))+' de profit après frais.':'Il manque '+esc(pa((ex/p-1)*100))+' au prix du BTC, soit '+esc(P.usd?usd((ex-p)*P.usd/p):money(ex-p))+' par BTC. Ce prix couvre ton coût, '+esc(S.sellFee)+' % de frais de vente et '+esc(S.margin)+' % de profit.'):''}</div></div>`}
+  <div class="note">${p?(hit?'Vendre tout maintenant te laisserait environ '+esc(money(netOut(B,p)-B.c))+' de profit après frais.':'Il manque '+esc(pa((ex/p-1)*100))+' au prix du BTC, soit '+esc(pxShow(ex-p))+' par BTC. Ce prix couvre ton coût, '+esc(S.sellFee)+' % de frais de vente et '+esc(S.margin)+' % de profit.'):''}</div></div>`}
  $('qtyLab').textContent=btc(B.q);
  $('tpl').innerHTML=p?`<span class="${pl>=0?'pos':'neg'}">${esc(sgn(pl))}</span>`:'';
  const oldT=$('tusd').textContent;
- $('tprice').textContent=p?money(p):'—';$('tusd').textContent=P.usd?usd(P.usd):(P.status==='wait'?'Connexion…':'—');
- {const h=$('hUsd'),nv=P.usd?usd(P.usd):p?money(p):(P.status==='wait'?'Connexion…':'Prix indisponible');if(h.textContent!==nv&&h.textContent!=='Connexion…'){h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}h.textContent=nv;
-  $('hCad').textContent=P.usd&&p?money(p)+' CA':'';$('h24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))} en 24 h</span>`:'';$('dot2').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'')}if(oldT!=='—'&&oldT!==$('tusd').textContent){const t=$('tusd');t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')}
+ $('tprice').textContent=p?(S.pxCur==='cad'?(rate?usd(p/rate):''):moneyCAD(p)):'—';$('pairLab').textContent=S.pxCur==='cad'?'BTC/CAD':'BTC/USD';$('otherLab').textContent=S.pxCur==='cad'?'USD':'CAD';
+ $('tusd').textContent=p?pxShow(p):(P.status==='wait'?'Connexion…':'—');
+ {const h=$('hUsd'),nv=p?pxShow(p):(P.status==='wait'?'Connexion…':'Prix indisponible');if(h.textContent!==nv&&h.textContent!=='Connexion…'){h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}h.textContent=nv;
+  $('hCad').textContent=p?pxOther(p):'';$('h24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))} en 24 h</span>`:'';$('dot2').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'')}if(oldT!=='—'&&oldT!==$('tusd').textContent){const t=$('tusd');t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')}
  $('t24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))}</span>`:'';
  $('dot').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'');
  if(p){
@@ -378,7 +387,7 @@ function rules(B,p){
  const tax=g=>g>0?money(g*.5*S.tax/100):'aucun (perte)';
  const ex=exitP(B);
  if(p>=ex){const prof=netOut(B,p)-B.c;R.push(['act','Ton objectif de sortie est atteint : tu peux tout vendre',`Vendre tes ${btc(q)} maintenant rapporterait environ ${money(netOut(B,p))} après ${S.sellFee} % de frais, soit ${money(prof)} de profit. Impôt estimé : ${tax(prof)}. Vends sur ta plateforme, pas ici.`])}
- else R.push(['info',`Sortie prévue à ${P.usd?usd(ex*P.usd/p)+' ('+money(ex)+')':money(ex)} par BTC`,`Le prix doit monter de ${pa((ex/p-1)*100)}. Ton plan : tout vendre dès qu'il est atteint. Si tu veux réduire ton risque avant, tu peux vendre une partie plus tôt; la perte réalisée pourrait réduire tes impôts sur d'autres gains.`]);
+ else R.push(['info',`Sortie prévue à ${pxShow(ex)} (${pxOther(ex)}) par BTC`,`Le prix doit monter de ${pa((ex/p-1)*100)}. Ton plan : tout vendre dès qu'il est atteint. Si tu veux réduire ton risque avant, tu peux vendre une partie plus tôt; la perte réalisée pourrait réduire tes impôts sur d'autres gains.`]);
  if(S.alLow&&p<=S.alLow)R.push(['act','Alerte : le prix est sous '+money(S.alLow),'C\'est ton signal pour revoir ta situation calmement, pas forcément pour vendre.']);
  if(S.alHigh&&p>=S.alHigh)R.push(['act','Alerte : le prix dépasse '+money(S.alHigh),'Regarde si un palier de prise de profit est atteint.']);
  S.tps.filter(t=>t.p&&p>=t.p).sort((a,b)=>a.p-b.p).forEach(t=>{const n=q*t.s/100;R.push(['act',`Palier de ${money(t.p)} atteint : ton plan prévoit de vendre ${t.s} %`,`Environ ${btc(n)} pour ${money(n*p)}. Impôt estimé : ${tax((p-acb)*n)}.`])});
@@ -439,7 +448,7 @@ function renderSim(B){
  const s=$('sim');if(simV==null&&P.price){simV=Math.round(P.price/1000)*1000}
  if(simV!=null&&document.activeElement!==s)s.value=simV;
  const x=Number(s.value),v=x*B.q,pl=v-B.c;
- $('simLab').textContent=money(x)+' par BTC'+(P.usd&&P.price?' (≈ '+usd(x*P.usd/P.price)+')':'');
+ $('simLab').textContent=pxShow(x)+' par BTC'+(rate?' (≈ '+pxOther(x)+')':'');
  $('simOut').innerHTML=[['Valeur',money(v)],['Gain / perte',sgn(pl)],['Rendement total',pct(pl/B.c*100)],['Impôt si tu vends tout',pl>0?money(pl*.5*S.tax/100):'—']].map(([a,b])=>`<div class="kpi" style="background:var(--panel)"><div class="note">${esc(a)}</div><div class="fig" style="color:var(--ink)">${esc(b)}</div></div>`).join('');
 }
 
@@ -480,7 +489,7 @@ svg.addEventListener('pointermove',hover);svg.addEventListener('touchmove',hover
 const ro=new ResizeObserver(draw);ro.observe(svg);
 
 /* ---------- live price: Coinbase stream + fallbacks ---------- */
-let ws=null,wsTry=0,rate=null,pollT=null,lastTick=0;
+var rate=null;let ws=null,wsTry=0,pollT=null,lastTick=0;
 async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
 async function loadRate(){
  try{const j=await getJSON('https://api.coinbase.com/v2/exchange-rates?currency=USD');const c=Number(j.data.rates.CAD);if(c>1)rate=c}
@@ -647,6 +656,7 @@ function drawBot(rateNow){
  <text x="${W-78}" y="${Y(lp[1])+4}" font-size="12" fill="#e8251a">${esc(Math.round(lp[1]/1000))} k$</text><text x="${W-78}" y="${Y(lp[2])+(Math.abs(Y(lp[1])-Y(lp[2]))<14?16:4)}" font-size="12" fill="currentColor" opacity=".7">${esc(Math.round(lp[2]/1000))} k$</text>
  <text x="8" y="${H-6}" font-size="12" fill="currentColor" opacity=".6">${esc(new Date(t0).toLocaleDateString(fr,{day:'numeric',month:'short'}))}</text><text x="${W-90}" y="${H-6}" font-size="12" fill="currentColor" opacity=".6" text-anchor="end">${esc(new Date(t1).toLocaleString(fr,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</text>`;
 }
+['pxCur','valCur'].forEach(k=>{$(k).value=S[k]||(k==='pxCur'?'usd':'cad');$(k).addEventListener('change',e=>{S[k]=e.target.value;save();render();renderBot()})});
 $('botFee').addEventListener('input',e=>{S.botFee=num(e.target.value);save();renderBot()});
 addEventListener('hashchange',()=>{if(location.hash==='#bot')renderBot()});
 loadBot();setInterval(loadBot,60000);
