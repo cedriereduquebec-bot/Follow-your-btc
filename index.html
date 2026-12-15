@@ -252,22 +252,20 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
 
 <div class="view" id="v-bot"><section><div class="wrap">
  <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="margin:0">Bot de trading simulé</h2><span class="pill" id="botDay">Chargement…</span></div>
- <p class="note" style="margin-top:8px">Le bot tourne 24 h sur 24 sur GitHub, même quand ton téléphone est fermé. Il achète et vend <b>en simulation</b> à partir de tes BTC, avec de vrais prix. Aucun vrai argent n'est touché. Après 5 jours, tu compares avec le fait d'avoir simplement gardé tes BTC.</p>
- <div class="card" id="radar" style="margin-top:14px"><h3>Radar du marché</h3><div id="radarBody" class="note">Chargement…</div></div>
  <div class="ranges" id="stratSel" style="margin-top:12px"><button type="button" data-s="intel">Intelligent (gain net garanti)</button><button type="button" data-s="grille">Petites transactions (100 $ US)</button><button type="button" data-s="tendance">Suivre la tendance</button></div>
+ <div class="kpis" id="botKpis" style="background:var(--line);border-color:var(--line);margin:12px 0 16px"></div>
  <div id="botMsg"></div>
- <div id="feeBox"></div>
- <div id="brain"></div>
- <div class="kpis" id="botKpis" style="background:var(--line);border-color:var(--line);margin:16px 0"></div>
  <div class="card" style="margin-bottom:16px"><h3>Valeur : bot contre garder tes BTC</h3><svg id="botChart" style="width:100%;height:220px;display:block" role="img" aria-label="Valeur du portefeuille du bot comparée au fait de garder"></svg><p class="note" id="botLegend"><span style="color:var(--red)">━</span> Bot &nbsp; <span style="color:var(--mute)">━</span> Garder tes BTC</p></div>
- <div class="grid2">
-  <div class="card scroll"><h3>Transactions du bot</h3><table><thead><tr><th>Date</th><th>Action</th><th>Prix</th><th>Frais</th><th>Gain réalisé</th></tr></thead><tbody id="botTrades"></tbody></table><p class="note" id="botWhy"></p></div>
-  <div class="card"><h3>Frais et impôt</h3>
+ <div class="card scroll" style="margin-bottom:16px"><h3>Transactions du bot</h3><table><thead><tr><th>Date</th><th>Action</th><th>Prix</th><th>Frais</th><th>Gain réalisé</th></tr></thead><tbody id="botTrades"></tbody></table><p class="note" id="botWhy"></p></div>
+ <div id="brain"></div>
+ <div id="feeBox"></div>
+  <div class="card" style="margin-bottom:16px"><h3>Frais et impôt</h3>
    <div class="form"><label>Frais par transaction, écart inclus (%)<input id="botFee" type="number" step="0.05" min="0" max="5"></label></div>
    <p class="note">Repères : achat et vente dans Ledger Live par ses partenaires, souvent 1 à 2 % avec l'écart. Plateformes « pro » (Kraken Pro, Coinbase Advanced) : souvent 0,25 à 0,6 %.</p>
    <div id="botTax"></div>
   </div>
- </div>
+ <div class="card" id="radar" style="margin-top:16px"><h3>Radar du marché</h3><div id="radarBody" class="note">Chargement…</div></div>
+ <p class="note" style="margin-top:8px">Le bot tourne 24 h sur 24 sur GitHub, même quand ton téléphone est fermé. Il achète et vend <b>en simulation</b> à partir de tes BTC, avec de vrais prix. Aucun vrai argent n'est touché. Après 5 jours, tu compares avec le fait d'avoir simplement gardé tes BTC.</p>
  <div class="card" style="margin-top:20px"><h3>Recevoir les signaux sur ton cell</h3>
   <ol class="note" style="padding-left:20px;margin:0">
    <li>Installe l'app gratuite <b>ntfy</b> (App Store ou Google Play).</li>
@@ -276,7 +274,8 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
   </ol>
   <p class="note">Tu peux aussi les voir dans un navigateur : <a href="https://ntfy.sh/fybtc-0248632d0416e500">ntfy.sh/fybtc-0248632d0416e500</a></p></div>
  <h3 style="margin-top:20px">Les règles du bot</h3>
- <ul class="l note"><li><b>Petites transactions :</b> il vend tout quand le prix monte de 100 $ US depuis son dernier achat, et rachète tout quand il redescend de 100 $ US depuis sa dernière vente. Il vérifie le prix minute par minute.</li>
+ <ul class="l note"><li><b>Intelligent :</b> il note le marché (tendance, élan RSI, peur et avidité, ton des nouvelles) et ne vend jamais à perte. Il vend dès que le prix dépasse son dernier achat assez pour payer les frais de vente et de rachat plus 0,3 %. Si le marché est fort, il laisse courir avec un petit stop suiveur. Il rachète dès que le prix redescend assez pour que l'aller-retour ait rapporté plus que les frais (gain verrouillé), ou si une forte hausse repart. Pas d'achat dans l'heure avant une annonce majeure.</li>
+ <li><b>Petites transactions :</b> il vend tout quand le prix monte de 100 $ US depuis son dernier achat, et rachète tout quand il redescend de 100 $ US depuis sa dernière vente. Il vérifie le prix minute par minute.</li>
  <li><b>Suivre la tendance :</b> il regarde le prix toutes les 15 minutes. Il <b>vend</b> quand la tendance tourne à la baisse : le prix passe sous sa moyenne des 50 dernières périodes, la moyenne courte (20) passe sous la longue (50) et le RSI est sous 45.</li>
  <li>Il <b>rachète</b> quand la tendance redevient haussière : la moyenne 20 repasse au-dessus de la 50, le prix est au-dessus de la moyenne 20 et le RSI dépasse 52.</li>
  <li>Après chaque transaction, il attend au moins une heure pour ne pas multiplier les frais.</li>
