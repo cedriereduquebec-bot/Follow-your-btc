@@ -284,10 +284,11 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
  <h2>Si le bitcoin allait à…</h2>
  <div class="card" style="margin-bottom:16px">
   <label class="note" for="sim">Glisse pour tester un prix : <b id="simLab"></b></label>
-  <input id="sim" type="range" min="20000" max="600000" step="1000" style="padding:0;border:0;background:none">
+  <input id="sim" type="range" min="20000" max="400000" step="1000" style="padding:0;border:0;background:none">
   <div class="kpis" style="background:var(--line);border-color:var(--line)" id="simOut"></div>
  </div>
- <div class="card scroll"><table><thead><tr><th>Prix BTC</th><th>Valeur</th><th>Gain / perte</th><th>Impôt si tu vends tout</th></tr></thead><tbody id="scen"></tbody></table>
+ <div class="card scroll"><table><thead><tr><th>Prix du BTC ($ US)</th><th>Valeur de tes BTC</th><th>Gain ou perte sur ton coût</th><th>Impôt si tu vends tout</th><th>Net après impôt</th></tr></thead><tbody id="scen"></tbody></table>
+ <p class="note" id="scenRate"></p>
  <p class="note">Impôt estimé : la moitié du gain imposée à ton taux marginal. Une perte en capital peut réduire des gains des 3 années passées ou des années futures.</p></div>
 </div></section></div>
 </main>
@@ -460,16 +461,18 @@ function renderTps(){
 }
 
 function renderScen(B,p){
- const pts=[50000,80000,Math.round(B.acb),150000,200000,300000,500000,1000000];if(p)pts.push(Math.round(p));
- $('scen').innerHTML=[...new Set(pts)].filter(isFinite).sort((a,b)=>a-b).map(x=>{const v=x*B.q,pl=v-B.c,tag=p&&x===Math.round(p)?' (maintenant)':x===Math.round(B.acb)?' (ton coût)':'';
-  return `<tr class="${tag?'here':''}"><td>${esc(money(x)+tag)}</td><td>${esc(money(v))}</td><td style="color:${pl>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(pl))}</td><td>${esc(pl>0?money(pl*.5*S.tax/100):'—')}</td></tr>`}).join('');
+ const r=rate||1.38,nowU=p?Math.round(p/r):null,beU=Math.round(B.acb/r),exU=Math.round(exitP(B)/r);
+ const pts=[40000,60000,80000,beU,exU,100000,126000,150000,180000,220000,250000,300000];if(nowU)pts.push(nowU);
+ $('scenRate').textContent='Taux utilisé : 1 $ US = '+r.toLocaleString(fr,{maximumFractionDigits:4})+' $ CA. Prix du BTC en dollars US; valeur, gain, perte et impôt en '+(S.valCur==='usd'?'dollars US':'dollars canadiens')+'.';
+ $('scen').innerHTML=[...new Set(pts)].filter(isFinite).sort((a,b)=>a-b).map(u=>{const x=u*r,v=x*B.q,pl=v-B.c,tag=u===nowU?'maintenant':u===beU?'ton coût':u===exU?'ta sortie, frais inclus':u===126000?'ancien record (oct. 2025)':u===220000?'ton million':'';
+  return `<tr class="${u===nowU||u===exU?'here':''}"><td><b>${esc(usd(u))}</b>${tag?'<br><span class="note">'+esc(tag)+'</span>':''}</td><td>${esc(money(v))}</td><td style="color:${pl>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(pl))}</td><td>${esc(pl>0?money(pl*.5*S.tax/100):'—')}</td><td><b>${esc(money(v-(pl>0?pl*.5*S.tax/100:0)))}</b></td></tr>`}).join('');
 }
 let simV=null;
 function renderSim(B){
- const s=$('sim');if(simV==null&&P.price){simV=Math.round(P.price/1000)*1000}
+ const s=$('sim'),r=rate||1.38;if(simV==null&&P.price){simV=Math.round(P.price/r/1000)*1000}
  if(simV!=null&&document.activeElement!==s)s.value=simV;
- const x=Number(s.value),v=x*B.q,pl=v-B.c;
- $('simLab').textContent=pxShow(x)+' par BTC'+(rate?' (≈ '+pxOther(x)+')':'');
+ const u=Number(s.value),x=u*r,v=x*B.q,pl=v-B.c;
+ $('simLab').textContent=usd(u)+' par BTC (≈ '+moneyCAD(x)+')';
  $('simOut').innerHTML=[['Valeur',money(v)],['Gain / perte',sgn(pl)],['Rendement total',pct(pl/B.c*100)],['Impôt si tu vends tout',pl>0?money(pl*.5*S.tax/100):'—']].map(([a,b])=>`<div class="kpi" style="background:var(--panel)"><div class="note">${esc(a)}</div><div class="fig" style="color:var(--ink)">${esc(b)}</div></div>`).join('');
 }
 
