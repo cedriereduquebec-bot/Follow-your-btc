@@ -61,6 +61,23 @@ if (running) {
     }
   }
 }
+// --- Stratégie 2 : petites transactions (vend à chaque hausse de STEP $ US, rachète à chaque baisse de STEP $ US)
+const STEP = 100;
+try {
+  const m = (await getJSON('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60'))
+    .map(x => ({ t: x[0] * 1000, lo: x[1], hi: x[2] })).sort((a, b) => a.t - b.t);
+  m.pop();
+  if (!S.grid) S.grid = { step: STEP, inPos: true, ref: spot, lastT: m[m.length - 1].t, trades: [] };
+  const G = S.grid;
+  if (running) for (const k of m) {
+    if (k.t <= G.lastT) continue;
+    G.lastT = k.t;
+    if (G.inPos && k.hi >= G.ref + G.step) { const px = G.ref + G.step; G.trades.push({ t: k.t, side: 'vente', px, rate, why: 'hausse de ' + G.step + ' $ US' }); G.inPos = false; G.ref = px; }
+    else if (!G.inPos && k.lo <= G.ref - G.step) { const px = G.ref - G.step; G.trades.push({ t: k.t, side: 'achat', px, rate, why: 'baisse de ' + G.step + ' $ US' }); G.inPos = true; G.ref = px; }
+  }
+  if (G.trades.length > 5000) G.trades = G.trades.slice(-5000);
+} catch (e) { console.log('grille:', e.message); }
+
 S.equity.push({ t: now, px: spot });
 if (S.equity.length > 3000) S.equity = S.equity.filter((_, i) => i % 2 === 0);
 const i = closes.length - 1;
