@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Follow Your BTC">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#0b0d0f">
+<title>Suivi de mon bitcoin</title>
+<meta name="description" content="Suivi de ton bitcoin en temps réel : valeur, gain ou perte, rendement, prix de sortie.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#101315);--panel:light-dark(#eef1f3,#1a1e21);--ink:light-dark(#0b0d0f,#f2f4f5);--mute:light-dark(#4a535b,#98a2ab);--line:light-dark(#b3bcc4,#2e3439);--red:#e8251a;--ok:light-dark(#0b6b3a,#4cc38a);--bad:light-dark(#c01d14,#ff6a5f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{padding-bottom:env(safe-area-inset-bottom);margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big,.fig{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:14px}h3{font-size:17px;margin-bottom:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.scroll{overflow-x:auto}
+.top{padding-top:env(safe-area-inset-top);position:sticky;top:0;z-index:5;background:#0b0d0f;color:#fff;border-bottom:1px solid #262b30}
+.top .wrap{display:flex;gap:14px;align-items:center;min-height:56px;flex-wrap:wrap;padding-block:6px}
+.live{display:flex;align-items:center;gap:8px;font-size:14px;color:#aab3bb}
+.dot{width:10px;height:10px;border-radius:50%;background:#666;flex:none}
+.dot.on{background:#4cc38a;box-shadow:0 0 0 4px #4cc38a33}.dot.stale{background:#e5a50a}.dot.off{background:var(--red)}
+.tprice{font-family:"Inter Tight";font-size:22px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+nav{display:flex;gap:4px;margin-inline-start:auto;overflow-x:auto}
+nav a{color:#aab3bb;text-decoration:none;padding:10px 12px;min-height:44px;display:flex;align-items:center;border-radius:4px;white-space:nowrap;font-weight:500}
+nav a[aria-current=page]{background:#fff;color:#0b0d0f}
+@media(max-width:700px){nav{order:3;width:100%;margin:0}}
+.hero{background:#0b0d0f;color:#fff;padding:22px 0 28px}
+.hero .wrap{display:grid;gap:22px;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+@media(max-width:900px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+.lab{color:#aab3bb;font-size:14px}
+.big{font-size:clamp(44px,7.5vw,80px);margin:6px 0;font-variant-numeric:tabular-nums}
+.pl{font-family:"Inter Tight";font-size:clamp(22px,3vw,30px);font-weight:700;font-variant-numeric:tabular-nums}
+.neg{color:#ff6a5f}.pos{color:#4cc38a}
+.bp{border-bottom:1px solid #262b30;padding-bottom:16px;margin-bottom:16px}
+.huge{font-family:'Inter Tight';font-weight:700;font-size:clamp(48px,9vw,96px);line-height:1;margin:6px 0;font-variant-numeric:tabular-nums;color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#262b30;border:1px solid #262b30;margin-top:18px}
+.kpi{background:#0b0d0f;padding:12px 14px}
+.kpi .fig{font-size:22px;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi small{display:block;color:#8d969e;font-size:13px;margin-top:2px}
+.chartBox{background:#121518;border:1px solid #262b30;padding:12px;display:flex;flex-direction:column}
+.ranges{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;align-items:center}
+.ranges button{background:transparent;border:1px solid #333a40;color:#cfd5da;min-height:36px;padding:0 12px}
+.ranges button[aria-pressed=true]{background:#fff;color:#0b0d0f;border-color:#fff}
+#chart{width:100%;height:clamp(240px,34vw,340px);display:block;color:#fff;touch-action:pan-y}
+.tip{font-size:14px;color:#cfd5da;min-height:22px;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--mute)}.hero .note{color:#8d969e}
+a{color:inherit}
+main section{padding:30px 0}
+.view{display:none}.view.on{display:block}
+.grid2{display:grid;gap:20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);padding:18px;border-radius:6px}
+input,select{font:16px Inter,sans-serif;padding:10px 12px;min-height:44px;width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px}
+.top input{background:#1a1e21;color:#fff;border-color:#333a40;width:140px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:var(--red);color:#fff;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.form{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.form label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:end;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:start}
+th{font-size:13px;color:var(--mute);font-weight:500}
+td input{min-height:38px;padding:6px 8px;font-size:15px;width:auto;max-width:150px;text-align:end}
+td input[type=date]{text-align:start}
+tfoot td{font-weight:700;border-bottom:0}
+tr.here td{font-weight:700}
+.plan{display:grid;gap:10px}
+.rule{display:grid;grid-template-columns:12px minmax(0,1fr);gap:12px;background:var(--panel);border:1px solid var(--line);padding:14px 16px;border-radius:6px}
+.rule i{width:12px;height:12px;border-radius:50%;margin-top:5px;background:#7f8a94}
+.rule.act i{background:var(--red)}.rule.ok i{background:var(--ok)}
+.rule h3{margin-bottom:2px}.rule p{margin:0;color:var(--mute)}
+.setup{position:fixed;inset:0;z-index:20;background:#0b0d0fee;display:grid;place-items:center;padding:16px;overflow:auto}
+.setup[hidden]{display:none}
+.banner{border:1px solid var(--line);background:var(--panel);padding:12px 14px;border-radius:6px;margin-bottom:14px;font-size:15px}
+.hero .banner{background:#1a1e21;border-color:#333a40;color:#e6e9ec;margin:0 0 14px}
+.drop{border:2px dashed var(--line);border-radius:6px;padding:22px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--red)}
+.bar{height:12px;background:var(--line);border-radius:2px;overflow:hidden;margin:6px 0}
+.bar div{height:100%;background:var(--red)}
+.tp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;margin-bottom:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+ul.l li{margin-bottom:6px}
+@media(max-width:600px){table{font-size:13px}.kpi .fig{font-size:19px}}
+body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-child(n+5),#scen td:nth-child(n+2),#simOut .fig,#tip){filter:blur(9px);user-select:none}
+.eye{background:transparent;border:1px solid #333a40;color:#cfd5da;min-height:40px;padding:0 12px;font-size:14px}
+.flash{animation:fl 1s}@keyframes fl{0%{color:#ffd166}100%{}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap">
+ <b style="font-family:'Inter Tight';font-size:18px;color:#fff;white-space:nowrap">Follow Your <span style="color:#e8251a">BTC</span></b>
+ <div class="live"><span class="dot" id="dot"></span><span>BTC/USD</span></div>
+ <span class="tprice" id="tusd">—</span>
+ <span class="live">CAD <b id="tprice" style="color:#fff">—</b></span>
+ <span id="t24" class="live"></span>
+ <span id="tpl" class="live" style="font-weight:600"></span>
+ <span id="tage" class="live" style="font-size:12px"></span>
+ <button type="button" class="eye" id="privBtn" aria-pressed="false">Masquer les montants</button>
+ <nav id="nav">
+  <a href="#apercu">Aperçu</a><a href="#achats">Mes achats</a><a href="#plan">Mon plan</a><a href="#scenarios">Scénarios</a>
+ </nav>
+</div></div>
+
+<header class="hero"><div class="wrap">
+ <div>
+  <div class="bp">
+   <div class="row" style="gap:8px"><span class="dot" id="dot2"></span><span class="lab">Bitcoin en direct</span><span class="lab" id="hAge"></span></div>
+   <div class="huge" id="hUsd">Connexion…</div>
+   <div class="row" style="gap:14px;font-size:18px"><span id="hCad" style="color:#cfd5da"></span><span id="h24"></span></div>
+  </div>
+  <div id="connBanner"></div>
+  <div class="lab">Valeur de tes <span id="qtyLab">BTC</span> en ce moment</div>
+  <div class="big" id="value">—</div>
+  <div class="pl" id="pl">En attente du prix</div>
+  <div class="kpis">
+   <div class="kpi"><div class="lab">Rendement annuel</div><div class="fig" id="kIrr">—</div><small id="kIrrS">selon les dates de tes achats</small></div>
+   <div class="kpi"><div class="lab">Coût moyen par BTC</div><div class="fig" id="kAcb">—</div><small id="kAcbS">ton seuil de rentabilité</small></div>
+   <div class="kpi"><div class="lab">Aujourd'hui (24 h)</div><div class="fig" id="kDay">—</div><small id="kDayS">variation de ta position</small></div>
+   <div class="kpi"><div class="lab">Investi au total</div><div class="fig" id="kCost">—</div><small id="kCostS">frais inclus</small></div>
+  </div>
+  <div id="exitBox" style="margin-top:14px"></div>
+  <form class="row" id="manualForm" style="margin-top:14px" hidden>
+   <label class="lab" style="flex:1 1 160px">Prix entré à la main ($ CA)<input id="manual" type="number" inputmode="decimal" min="0" placeholder="ex. 105000"></label>
+   <button type="submit" style="align-self:end">Utiliser ce prix</button>
+  </form>
+ </div>
+ <div class="chartBox">
+  <div class="ranges" id="ranges">
+   <button type="button" data-d="30">1 mois</button><button type="button" data-d="90">3 mois</button><button type="button" data-d="365" aria-pressed="true">1 an</button><button type="button" data-d="1825">5 ans</button>
+  </div>
+  <svg id="chart" role="img" aria-label="Prix du bitcoin en dollars canadiens, ton coût moyen et tes achats"></svg>
+  <div class="tip" id="tip">Touche ou survole le graphique pour voir le prix à une date.</div>
+  <div class="note">Ligne pointillée rouge : ton coût moyen. Points rouges : tes achats.</div>
+ </div>
+</div></header>
+
+<div id="setup" class="setup" hidden><form class="card" id="setupForm" style="max-width:460px;width:100%">
+ <h2>Bienvenue dans Follow Your <span style="color:var(--red)">BTC</span></h2>
+ <p class="note" style="margin-top:0">Entre ta position une seule fois. Tes chiffres restent sur cet appareil, nulle part ailleurs.</p>
+ <div class="form" style="grid-template-columns:minmax(0,1fr)">
+  <label>Combien de BTC as-tu?<input id="sQty" type="number" step="0.00000001" min="0" required inputmode="decimal" placeholder="ex. 1,25"></label>
+  <label>Combien as-tu payé au total, frais inclus ($ CA)?<input id="sCost" type="number" step="0.01" min="0" required inputmode="decimal" placeholder="ex. 150000"></label>
+  <label>Premier achat (mois)<input id="sFrom" type="month" required></label>
+  <label>Dernier achat (mois)<input id="sTo" type="month" required></label>
+ </div>
+ <p class="note">Tu pourras détailler tes achats plus tard dans « Mes achats ».</p>
+ <button type="submit" style="width:100%">Commencer</button>
+</form></div>
+<main>
+<div class="view" id="v-apercu"><section><div class="wrap">
+ <h2>Ce que ton plan dit en ce moment</h2>
+ <div class="plan" id="planShort"></div>
+ <p class="note" style="margin-top:12px">Ces messages appliquent tes propres règles au prix en direct. Ce ne sont pas des prédictions, et ce n'est pas un conseil financier personnalisé.</p>
+ <h2 style="margin-top:30px">Ton rendement, année par année</h2>
+ <div class="card scroll"><table class="yt"><thead><tr><th>Année</th><th>Prix BTC au début</th><th>Prix BTC à la fin</th><th>Variation du BTC</th><th>Valeur de tes BTC à la fin</th><th>Par rapport à ton coût</th></tr></thead><tbody id="years"><tr><td colspan="6" class="note">Chargement de l'historique…</td></tr></tbody></table>
+ <p class="note">La première année commence à ton premier achat. L'année en cours se termine au prix en direct. La valeur est celle de ta quantité actuelle, comparée à ton coût total.</p></div>
+</div></section></div>
+
+<div class="view" id="v-achats"><section><div class="wrap">
+ <h2>Mes achats</h2>
+ <div class="grid2" style="margin-bottom:20px">
+  <div class="card">
+   <h3>Où tu en es</h3>
+   <div id="ledgerSum"></div>
+  </div>
+  <div class="card">
+   <h3>Pour un rendement plus précis</h3>
+   <p class="note" style="margin-top:0">Tes achats sont entrés comme une seule ligne, datée au milieu de ta période d'achat. Le rendement annuel est donc une estimation. Si tu veux plus de précision, ajoute des lignes par période, par exemple une par trimestre, en gardant le même total.</p>
+  </div>
+ </div>
+ <div class="card scroll">
+  <table id="ledger"><thead><tr><th>Date</th><th>Type</th><th>BTC</th><th>Montant ($ CA)</th><th>Frais</th><th>Prix/BTC</th><th>Gain/perte</th><th>Plateforme</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table>
+  <div class="row" style="margin-top:12px"><button type="button" id="addBuy">Ajouter un achat</button><button type="button" class="ghost" id="addSell">Ajouter une vente</button><span class="note" id="saveMsg"></span></div>
+ </div>
+<div class="card" style="margin-top:16px"><h3>Sauvegarde</h3><p class="note" style="margin-top:0">Tes données restent sur cet appareil. Télécharge une copie de temps en temps, ou pour les transférer sur un autre appareil.</p>
+ <div class="row"><button type="button" class="ghost" id="bkDl">Télécharger une copie</button><label style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:4px;cursor:pointer;font-weight:600;font-size:15px">Restaurer une copie<input type="file" id="bkUp" accept="application/json,.json" hidden></label><button type="button" class="ghost" id="reset">Recommencer à zéro</button></div><p class="note" id="bkMsg"></p></div>
+ <p class="note">Le coût moyen suit la méthode canadienne du prix de base rajusté : chaque vente retire du coût au prix moyen du moment.</p>
+</div></section></div>
+
+<div class="view" id="v-plan"><section><div class="wrap">
+ <h2>Ce que ton plan dit en ce moment</h2>
+ <div class="plan" id="planFull"></div>
+ <h2 style="margin-top:30px">Tes objectifs et tes règles</h2>
+ <div class="grid2">
+  <div class="card">
+   <div class="form">
+    <label>Patrimoine total, BTC inclus ($ CA)<input id="nw" type="number" step="1000" min="0" placeholder="ex. 900000"></label>
+    <label>Taux marginal d'impôt (%)<input id="tax" type="number" step="0.1" min="0" max="60"></label>
+    <label>Valeur visée pour ton BTC ($ CA)<input id="goal" type="number" step="1000" min="0"></label>
+    <label>D'ici (année)<input id="goalYear" type="number" step="1" min="2026"></label>
+    <label>Part max du patrimoine en BTC (%)<input id="maxPct" type="number" step="1" min="0" max="100"></label>
+    <label>Baisse acceptée depuis le sommet (%)<input id="dd" type="number" step="1" min="0" max="100"></label>
+    <label>Alerte si le prix passe sous ($ CA)<input id="alLow" type="number" step="1000" min="0"></label>
+    <label>Alerte si le prix dépasse ($ CA)<input id="alHigh" type="number" step="1000" min="0"></label>
+   </div>
+   <div id="goalBar" style="margin-top:14px"></div>
+  </div>
+  <div class="card">
+   <h3>Ta sortie</h3>
+   <p class="note" style="margin-top:0">Ton objectif : tout vendre dès que c'est en profit. Le prix de sortie couvre ton coût, les frais de vente et la marge que tu veux.</p>
+   <div class="form">
+    <label>Frais de vente de ta plateforme (%)<input id="sellFee" type="number" step="0.1" min="0" max="10"></label>
+    <label>Profit minimum voulu (%)<input id="margin" type="number" step="0.5" min="0" max="200"></label>
+   </div>
+   <h3 style="margin-top:18px">Prises de profit partielles (facultatif)</h3>
+   <p class="note" style="margin-top:0">À chaque palier, le plan te rappelle de vendre la portion prévue. Décide-le maintenant, à tête reposée.</p>
+   <div id="tps"></div>
+   <button class="ghost" id="addTp" type="button">Ajouter un palier</button>
+  </div>
+ </div>
+ <div class="grid2" style="margin-top:20px">
+  <div><h3>Ce que l'app fait, et ne fait pas</h3><ul class="l note">
+   <li>Elle suit ta position en direct et applique tes règles. Elle ne prédit pas le marché : aucun robot ne le fait de façon fiable.</li>
+   <li>Elle ne passe aucune transaction et ne demande jamais de clé d'échange ni de phrase de récupération. Ne les donne à aucune app.</li></ul></div>
+  <div><h3>Rappels fiscaux (Québec)</h3><ul class="l note">
+   <li>La moitié d'un gain en capital est imposable. La hausse aux deux tiers a été annulée en 2025.</li>
+   <li>Si tu vends à perte et rachètes dans les 30 jours avant ou après, la perte est refusée (perte apparente).</li>
+   <li>Avant une grosse vente, une rencontre avec un fiscaliste ou un planificateur vaut la peine.</li></ul></div>
+ </div>
+</div></section></div>
+
+<div class="view" id="v-scenarios"><section><div class="wrap">
+ <h2>Si le bitcoin allait à…</h2>
+ <div class="card" style="margin-bottom:16px">
+  <label class="note" for="sim">Glisse pour tester un prix : <b id="simLab"></b></label>
+  <input id="sim" type="range" min="20000" max="600000" step="1000" style="padding:0;border:0;background:none">
+  <div class="kpis" style="background:var(--line);border-color:var(--line)" id="simOut"></div>
+ </div>
+ <div class="card scroll"><table><thead><tr><th>Prix BTC</th><th>Valeur</th><th>Gain / perte</th><th>Impôt si tu vends tout</th></tr></thead><tbody id="scen"></tbody></table>
+ <p class="note">Impôt estimé : la moitié du gain imposée à ton taux marginal. Une perte en capital peut réduire des gains des 3 années passées ou des années futures.</p></div>
+</div></section></div>
+</main>
+<footer class="wrap note" style="padding:24px 16px 40px">Prix en direct : Coinbase. Historique : Kraken, CoinGecko et Coinbase. Follow Your BTC ne passe aucune transaction et ne donne pas de conseil financier.</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fr='fr-CA';
+const usd=n=>isFinite(n)?n.toLocaleString(fr,{maximumFractionDigits:0})+' $ US':'—';
+const money=(n,d=0)=>isFinite(n)?n.toLocaleString(fr,{style:'currency',currency:'CAD',maximumFractionDigits:d,minimumFractionDigits:d}):'—';
+const sgn=n=>(n>=0?'+':'−')+money(Math.abs(n));
+const pct=n=>isFinite(n)?(n>=0?'+':'−')+Math.abs(n).toLocaleString(fr,{maximumFractionDigits:1})+' %':'—';
+const pa=n=>isFinite(n)?Math.abs(n).toLocaleString(fr,{maximumFractionDigits:1})+' %':'—';
+const btc=n=>isFinite(n)?n.toLocaleString(fr,{maximumFractionDigits:6})+' BTC':'—';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>v===''||v==null||isNaN(Number(v))?null:Number(v);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const pdate=s=>{if(!s)return null;const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).getTime()};
+const uid=()=>Math.random().toString(36).slice(2,10);
+
+const DEF={qty:null,cost:null,from:null,nw:null,tax:50,goal:1000000,goalYear:2030,maxPct:40,dd:50,alLow:null,alHigh:null,
+ tps:[],hist:[],buys:null,sellFee:1,margin:1,v:2};
+let S=JSON.parse(JSON.stringify(DEF));
+const LS='fyb-v1';
+try{const s=JSON.parse(localStorage.getItem(LS));if(s)S={...S,...s}}catch(e){}
+function migrate(){if(!(S.v>=2)){S.v=2;S.tps=[];S.goal=null;if(S.sellFee==null)S.sellFee=1;if(S.margin==null)S.margin=1}
+ if(!Array.isArray(S.buys))S.buys=[]}
+migrate();
+
+/* ---------- state: price ---------- */
+const P={usd:null,price:null,ch24:null,at:null,src:null,status:'wait'};
+let series=[],range=365;
+
+/* ---------- ledger math ---------- */
+function book(){
+ let q=0,c=0,real=0,inv=0;const rows=[];
+ const sorted=S.buys.slice().sort((a,b)=>(pdate(a.date)||0)-(pdate(b.date)||0));
+ for(const b of sorted){
+  const n=b.btc||0,amt=b.cad||0,fee=b.fee||0;
+  if(b.type==='vente'){const per=q?c/q:0,base=per*n;real+=amt-fee-base;q-=n;c-=base;rows.push({b,per:n?amt/n:NaN})}
+  else{q+=n;c+=amt+fee;inv+=amt+fee;rows.push({b,per:n?(amt+fee)/n:NaN})}
+ }
+ return{q,c,real,inv,acb:q?c/q:NaN,rows};
+}
+function xirr(flows){
+ if(flows.length<2)return NaN;
+ const t0=flows[0].t,f=r=>flows.reduce((s,x)=>s+x.v/Math.pow(1+r,(x.t-t0)/31557600000),0);
+ let lo=-0.99,hi=10;if(f(lo)*f(hi)>0)return NaN;
+ for(let i=0;i<200;i++){const m=(lo+hi)/2;if(f(lo)*f(m)<=0)hi=m;else lo=m}
+ return (lo+hi)/2;
+}
+function annual(B,price){
+ if(!price)return{v:NaN,why:'en attente du prix'};
+ if(S.buys.some(b=>!b.date))return{v:NaN,why:'ajoute les dates de tes achats'};
+ const fl=S.buys.map(b=>({t:pdate(b.date),v:b.type==='vente'?(b.cad-(b.fee||0)):-(b.cad+(b.fee||0))})).sort((a,b)=>a.t-b.t);
+ fl.push({t:Date.now(),v:B.q*price});
+ const yrs=(Date.now()-fl[0].t)/31557600000;
+ return{v:xirr(fl)*100,why:'par année, depuis '+new Date(fl[0].t).getFullYear()+(yrs<1?' (moins d\'un an)':'')};
+}
+
+/* ---------- save ---------- */
+let docRef=null,saveT=null,writing=false,pending=false;
+function save(){
+ try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
+ $('saveMsg').textContent='Sauvegardé sur cet appareil.';return;
+ clearTimeout(saveT);saveT=setTimeout(flush,700);
+}
+async function flush(){
+ if(writing){pending=true;return}writing=true;
+ try{await docRef.set(JSON.parse(JSON.stringify(S)));$('saveMsg').textContent='Sauvegardé dans ton compte.'}
+ catch(e){$('saveMsg').textContent='Sauvegarde en ligne impossible, gardé dans ce navigateur.'}
+ writing=false;if(pending){pending=false;flush()}
+}
+
+/* ---------- render ---------- */
+const fields=['sellFee','margin','nw','tax','goal','goalYear','maxPct','dd','alLow','alHigh'];
+function render(){
+ const B=book(),p=P.price,v=p*B.q,pl=v-B.c,plp=pl/B.c*100;
+ const ex=exitP(B);
+ if(isFinite(ex)){const hit=p>=ex,lo=series.length?Math.min(...series.map(x=>x[1])):p*.8,prog=p?Math.max(0,Math.min(100,(p-lo)/(ex-lo)*100)):0;
+  $('exitBox').innerHTML=`<div class="banner" style="border-color:${hit?'#4cc38a':'#e8251a'}"><div class="row" style="justify-content:space-between"><b>${hit?'Ton prix de sortie est atteint':'Prix de sortie à profit'}</b><span style="text-align:end"><b class="fig" style="font-size:24px">${P.usd&&p?esc(usd(ex*P.usd/p)):esc(money(ex))}</b>${P.usd&&p?'<br><span class="note">'+esc(money(ex))+' · au taux du jour</span>':''}</span></div>
+  <div class="bar" style="background:#333a40"><div style="width:${prog}%;background:${hit?'#4cc38a':'#e8251a'}"></div></div>
+  <div class="note">${p?(hit?'Vendre tout maintenant te laisserait environ '+esc(money(netOut(B,p)-B.c))+' de profit après frais.':'Il manque '+esc(pa((ex/p-1)*100))+' au prix du BTC, soit '+esc(P.usd?usd((ex-p)*P.usd/p):money(ex-p))+' par BTC. Ce prix couvre ton coût, '+esc(S.sellFee)+' % de frais de vente et '+esc(S.margin)+' % de profit.'):''}</div></div>`}
+ $('qtyLab').textContent=btc(B.q);
+ $('tpl').innerHTML=p?`<span class="${pl>=0?'pos':'neg'}">${esc(sgn(pl))}</span>`:'';
+ const oldT=$('tusd').textContent;
+ $('tprice').textContent=p?money(p):'—';$('tusd').textContent=P.usd?usd(P.usd):(P.status==='wait'?'Connexion…':'—');
+ {const h=$('hUsd'),nv=P.usd?usd(P.usd):p?money(p):(P.status==='wait'?'Connexion…':'Prix indisponible');if(h.textContent!==nv&&h.textContent!=='Connexion…'){h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}h.textContent=nv;
+  $('hCad').textContent=P.usd&&p?money(p)+' CA':'';$('h24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))} en 24 h</span>`:'';$('dot2').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'')}if(oldT!=='—'&&oldT!==$('tusd').textContent){const t=$('tusd');t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')}
+ $('t24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))}</span>`:'';
+ $('dot').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'');
+ if(p){
+  $('value').textContent=money(v);
+  $('pl').textContent=(pl>=0?'Gain de ':'Perte de ')+money(Math.abs(pl))+'  ('+pct(plp)+')';
+  $('pl').className='pl '+(pl>=0?'pos':'neg');
+  document.title=(pl>=0?'+':'−')+money(Math.abs(pl))+' · Follow Your BTC';
+ }
+ const A=annual(B,p);
+ $('kIrr').textContent=pct(A.v);$('kIrr').className='fig '+(isFinite(A.v)?(A.v>=0?'pos':'neg'):'');$('kIrrS').textContent=A.why;
+ $('kAcb').textContent=money(B.acb);$('kAcbS').textContent=p?(p>=B.acb?'tu es au-dessus de ton coût':'il faut '+pa((B.acb/p-1)*100)+' pour y revenir'):'ton seuil de rentabilité';
+ if(p&&P.ch24!=null){const d=v-v/(1+P.ch24/100);$('kDay').textContent=sgn(d);$('kDay').className='fig '+(d>=0?'pos':'neg')}
+ $('kCost').textContent=money(B.inv);$('kCostS').textContent=B.real?('gain réalisé : '+sgn(B.real)):'frais inclus';
+ fields.forEach(f=>{const el=$(f);if(document.activeElement!==el)el.value=S[f]??''});
+ renderPlan(B,p);renderLedger(B,p);renderTps();renderScen(B,p);renderSim(B);renderYears();draw();age();
+}
+
+function exitP(B){return B.acb*(1+(S.margin||0)/100)/(1-(S.sellFee||0)/100)}
+function netOut(B,p){return p*B.q*(1-(S.sellFee||0)/100)}
+function rules(B,p){
+ const R=[],q=B.q,acb=B.acb,v=p*q,pl=v-B.c;
+ if(!p)return[['info','En attente du prix','Le plan s\'active dès que le prix arrive.']];
+ const tax=g=>g>0?money(g*.5*S.tax/100):'aucun (perte)';
+ const ex=exitP(B);
+ if(p>=ex){const prof=netOut(B,p)-B.c;R.push(['act','Ton objectif de sortie est atteint : tu peux tout vendre',`Vendre tes ${btc(q)} maintenant rapporterait environ ${money(netOut(B,p))} après ${S.sellFee} % de frais, soit ${money(prof)} de profit. Impôt estimé : ${tax(prof)}. Vends sur ta plateforme, pas ici.`])}
+ else R.push(['info',`Sortie prévue à ${P.usd?usd(ex*P.usd/p)+' ('+money(ex)+')':money(ex)} par BTC`,`Le prix doit monter de ${pa((ex/p-1)*100)}. Ton plan : tout vendre dès qu'il est atteint. Si tu veux réduire ton risque avant, tu peux vendre une partie plus tôt; la perte réalisée pourrait réduire tes impôts sur d'autres gains.`]);
+ if(S.alLow&&p<=S.alLow)R.push(['act','Alerte : le prix est sous '+money(S.alLow),'C\'est ton signal pour revoir ta situation calmement, pas forcément pour vendre.']);
+ if(S.alHigh&&p>=S.alHigh)R.push(['act','Alerte : le prix dépasse '+money(S.alHigh),'Regarde si un palier de prise de profit est atteint.']);
+ S.tps.filter(t=>t.p&&p>=t.p).sort((a,b)=>a.p-b.p).forEach(t=>{const n=q*t.s/100;R.push(['act',`Palier de ${money(t.p)} atteint : ton plan prévoit de vendre ${t.s} %`,`Environ ${btc(n)} pour ${money(n*p)}. Impôt estimé : ${tax((p-acb)*n)}.`])});
+ if(S.nw){const conc=v/S.nw*100;
+  if(conc>S.maxPct){const ex=v-S.maxPct/100*S.nw,n=ex/p,g=(p-acb)*n;
+   R.push(['act',`Ton BTC fait ${conc.toFixed(0)} % de ton patrimoine, au-dessus de ta limite de ${S.maxPct} %`,`Pour revenir à ta limite : vendre environ ${btc(n)} (${money(ex)}). ${g>0?'Impôt estimé : '+money(g*.5*S.tax/100)+'.':'Cette vente créerait une perte en capital de '+money(-g)+', utilisable contre d\'autres gains.'} Ça peut se faire graduellement.`])}
+  else R.push(['ok',`Ta part en BTC (${conc.toFixed(0)} %) respecte ta limite de ${S.maxPct} %`,'Rien à rééquilibrer selon ta règle.'])}
+ else R.push(['info','Entre ton patrimoine total dans « Mon plan »','Sans ce chiffre, le plan ne peut pas vérifier si le BTC prend trop de place. C\'est la règle la plus importante pour toi.']);
+ if(series.length){const peak=Math.max(...series.map(s=>s[1])),dd=(1-p/peak)*100;
+  if(dd>=S.dd)R.push(['act',`Le prix est ${dd.toFixed(0)} % sous son sommet de la période`,`Tu avais dit accepter ${S.dd} %. Bitcoin a déjà connu des baisses de 70 % et plus. Si ça t'empêche de dormir, ta part en BTC est peut-être trop grosse pour toi.`])}
+ if(pl<0)R.push(['info',`Perte sur papier de ${money(-pl)}`,`Vendre maintenant la rendrait réelle. C'est utile seulement si tu as des gains à compenser, et attention à la règle des 30 jours si tu rachètes. Tu retrouves ton coût à ${money(acb)} par BTC.`]);
+ else R.push(['ok',`Gain sur papier de ${money(pl)}`,`Impôt estimé si tu vendais tout : ${tax(pl)}.`]);
+ if(S.goal){const gp=S.goal/q,yrs=Math.max(.5,S.goalYear-new Date().getFullYear()),need=(Math.pow(gp/p,1/yrs)-1)*100;
+  R.push(p>=gp?['act','Objectif atteint',`Ton BTC vaut ${money(v)}, au-dessus de ton objectif. C'est le moment prévu pour sécuriser une partie.`]:['info',`Ton objectif demande ${pct(need)} par année`,`Le BTC doit atteindre ${money(gp)} d'ici ${S.goalYear}. Personne ne peut garantir ce rythme.`])}
+ return R;
+}
+const rule=(c,h,t)=>`<div class="rule ${c}"><i></i><div><h3>${esc(h)}</h3><p>${esc(t)}</p></div></div>`;
+function renderPlan(B,p){
+ const R=rules(B,p),html=R.map(r=>rule(...r)).join('');
+ $('planFull').innerHTML=html;
+ const imp=R.filter(r=>r[0]==='act');$('planShort').innerHTML=(imp.length?imp:R.slice(0,3)).map(r=>rule(...r)).join('');
+ const v=p*B.q;$('goalBar').innerHTML=S.goal&&p?`<div class="note">Progression vers ${esc(money(S.goal))} d'ici ${esc(S.goalYear)} : ${esc(Math.round(v/S.goal*100))} %</div><div class="bar"><div style="width:${Math.min(100,v/S.goal*100)}%"></div></div>`:'';
+}
+
+function renderLedger(B,p){
+ const tb=$('ledger').tBodies[0];
+ if(tb.contains(document.activeElement))return;
+ tb.innerHTML=B.rows.map(({b,per})=>{
+  const g=b.type==='vente'?null:p?(p*b.btc-(b.cad+(b.fee||0))):null;
+  return `<tr data-id="${esc(b.id)}">
+  <td><input type="date" data-k="date" value="${esc(b.date)}" aria-label="Date"></td>
+  <td><select data-k="type" aria-label="Type" style="min-height:38px;padding:6px"><option value="achat"${b.type!=='vente'?' selected':''}>Achat</option><option value="vente"${b.type==='vente'?' selected':''}>Vente</option></select></td>
+  <td><input type="number" step="0.00000001" data-k="btc" value="${esc(b.btc)}" aria-label="BTC"></td>
+  <td><input type="number" step="0.01" data-k="cad" value="${esc(b.cad)}" aria-label="Montant"></td>
+  <td><input type="number" step="0.01" data-k="fee" value="${esc(b.fee||0)}" aria-label="Frais" style="max-width:100px"></td>
+  <td>${esc(money(per))}</td>
+  <td class="${g==null?'':g>=0?'pos':'neg'}" style="${g!=null&&g>=0?'color:var(--ok)':g!=null?'color:var(--bad)':''}">${g==null?'—':esc(sgn(g))}</td>
+  <td><input data-k="src" value="${esc(b.src)}" aria-label="Plateforme" style="text-align:start"></td>
+  <td><button type="button" class="ghost" data-del="1" aria-label="Supprimer" style="min-height:38px;padding:0 12px">×</button></td></tr>`}).join('');
+ $('ledger').tFoot.innerHTML=`<tr><td colspan="2">Total</td><td>${esc(btc(B.q))}</td><td>${esc(money(B.c))}</td><td></td><td>${esc(money(B.acb))}</td><td style="color:${p&&p*B.q>=B.c?'var(--ok)':'var(--bad)'}">${p?esc(sgn(p*B.q-B.c)):'—'}</td><td colspan="2"></td></tr>`;
+ const undated=S.buys.filter(b=>!b.date).length;
+ $('ledgerSum').innerHTML=`<p style="margin:0 0 8px">${esc(btc(B.q))} pour ${esc(money(B.c))}, soit ${esc(money(B.acb))} par BTC.</p>`+
+  (undated?`<p class="note" style="margin:0">${undated} ligne${undated>1?'s':''} sans date. Le rendement annuel s'affichera quand toutes tes lignes auront une date. Remplace la ligne « Total à détailler » par tes vrais achats, ou garde-la pour la partie que tu n'as pas en capture, avec une date approximative.</p>`:'<p class="note" style="margin:0">Toutes tes lignes ont une date : le rendement annuel est calculé.</p>');
+}
+
+function renderTps(){
+ const box=$('tps');if(box.contains(document.activeElement))return;
+ box.innerHTML=S.tps.map((t,i)=>`<div class="tp"><label class="note">Prix ($ CA)<input data-tp="${i}" data-k="p" type="number" step="1000" value="${esc(t.p)}"></label><label class="note">Vendre (% du BTC)<input data-tp="${i}" data-k="s" type="number" step="1" value="${esc(t.s)}"></label><button type="button" class="ghost" data-rm="${i}" aria-label="Retirer ce palier" style="align-self:end;padding:0">×</button></div>`).join('');
+}
+
+function renderScen(B,p){
+ const pts=[50000,80000,Math.round(B.acb),150000,200000,300000,500000,1000000];if(p)pts.push(Math.round(p));
+ $('scen').innerHTML=[...new Set(pts)].filter(isFinite).sort((a,b)=>a-b).map(x=>{const v=x*B.q,pl=v-B.c,tag=p&&x===Math.round(p)?' (maintenant)':x===Math.round(B.acb)?' (ton coût)':'';
+  return `<tr class="${tag?'here':''}"><td>${esc(money(x)+tag)}</td><td>${esc(money(v))}</td><td style="color:${pl>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(pl))}</td><td>${esc(pl>0?money(pl*.5*S.tax/100):'—')}</td></tr>`}).join('');
+}
+let simV=null;
+function renderSim(B){
+ const s=$('sim');if(simV==null&&P.price){simV=Math.round(P.price/1000)*1000}
+ if(simV!=null&&document.activeElement!==s)s.value=simV;
+ const x=Number(s.value),v=x*B.q,pl=v-B.c;
+ $('simLab').textContent=money(x)+' par BTC'+(P.usd&&P.price?' (≈ '+usd(x*P.usd/P.price)+')':'');
+ $('simOut').innerHTML=[['Valeur',money(v)],['Gain / perte',sgn(pl)],['Rendement total',pct(pl/B.c*100)],['Impôt si tu vends tout',pl>0?money(pl*.5*S.tax/100):'—']].map(([a,b])=>`<div class="kpi" style="background:var(--panel)"><div class="note">${esc(a)}</div><div class="fig" style="color:var(--ink)">${esc(b)}</div></div>`).join('');
+}
+
+/* ---------- chart ---------- */
+const svg=$('chart');let geo=null;
+function draw(){
+ const W=svg.clientWidth||600,H=svg.clientHeight||300,B=book(),acb=B.acb;
+ let d=series.length?series:S.hist.map(h=>[h.t,h.p]);
+ if(P.price&&d.length)d=[...d,[Date.now(),P.price]];
+ if(d.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="#8d969e" font-size="14">${P.status==='off'?'Graphique indisponible pour le moment':'Chargement du graphique…'}</text>`;geo=null;return}
+ const L=8,Rr=78,T=10,Bt=22;
+ const ys=d.map(x=>x[1]).concat(isFinite(acb)?[acb]:[]),mn=Math.min(...ys)*.97,mx=Math.max(...ys)*1.03,t0=d[0][0],t1=d[d.length-1][0];
+ const X=t=>L+(t-t0)/(t1-t0||1)*(W-L-Rr),Y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-Bt);
+ geo={d,X,Y,W,H,L,Rr};
+ const line=d.map((x,i)=>(i?'L':'M')+X(x[0]).toFixed(1)+','+Y(x[1]).toFixed(1)).join('');
+ const area=line+`L${X(t1).toFixed(1)},${H-Bt}L${L},${H-Bt}Z`;
+ const last=d[d.length-1][1],up=last>=acb;
+ const buys=S.buys.filter(b=>b.date&&b.type!=='vente'&&b.btc).map(b=>{const t=pdate(b.date);if(t<t0||t>t1)return'';const per=(b.cad+(b.fee||0))/b.btc;return `<circle cx="${X(t).toFixed(1)}" cy="${Y(per).toFixed(1)}" r="5" fill="#e8251a" stroke="#0b0d0f" stroke-width="2"/>`}).join('');
+ const ticks=[0,.25,.5,.75,1].map(f=>{const t=t0+(t1-t0)*f;return `<text x="${X(t)}" y="${H-5}" font-size="12" fill="#8d969e" text-anchor="${f===0?'start':f===1?'end':'middle'}">${esc(new Date(t).toLocaleDateString(fr,range>400?{month:'short',year:'numeric'}:{day:'numeric',month:'short'}))}</text>`}).join('');
+ const yl=(v,c)=>`<text x="${W-Rr+6}" y="${Y(v)+4}" font-size="12" fill="${c}">${esc(Math.round(v/1000)+' k$')}</text>`;
+ const ay=Y(acb),ly=Y(last),sep=Math.abs(ay-ly)<16;
+ svg.innerHTML=`<defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${up?'#4cc38a':'#ff6a5f'}" stop-opacity=".28"/><stop offset="1" stop-color="${up?'#4cc38a':'#ff6a5f'}" stop-opacity="0"/></linearGradient></defs>
+ <path d="${area}" fill="url(#g)"/>
+ ${isFinite(acb)?`<line x1="${L}" x2="${W-Rr}" y1="${ay}" y2="${ay}" stroke="#e8251a" stroke-dasharray="6 5" stroke-width="1.5"/>`+`<text x="${W-Rr+6}" y="${ay+(sep?(ay>ly?14:-6):4)}" font-size="12" fill="#e8251a">Coût ${esc(Math.round(acb/1000))} k$</text>`:''}
+ <path d="${line}" fill="none" stroke="#fff" stroke-width="2"/>
+ ${buys}
+ <circle cx="${X(t1)}" cy="${ly}" r="4.5" fill="#fff"/>${yl(last,'#fff')}
+ ${ticks}<line id="cx" y1="${T}" y2="${H-Bt}" stroke="#ffffff55" visibility="hidden"/>`;
+}
+function hover(e){
+ if(!geo)return;const r=svg.getBoundingClientRect(),x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+ const {d,X}=geo;let best=d[0];for(const p of d)if(Math.abs(X(p[0])-x)<Math.abs(X(best[0])-x))best=p;
+ const B=book(),v=best[1]*B.q;
+ $('tip').textContent=new Date(best[0]).toLocaleDateString(fr,{dateStyle:'medium'})+' : '+money(best[1])+' · ta position aurait valu '+money(v)+' ('+sgn(v-B.c)+')';
+ const cx=$('cx');if(cx){cx.setAttribute('x1',X(best[0]));cx.setAttribute('x2',X(best[0]));cx.setAttribute('visibility','visible')}
+}
+svg.addEventListener('pointermove',hover);svg.addEventListener('touchmove',hover,{passive:true});
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+/* ---------- live price: Coinbase stream + fallbacks ---------- */
+let ws=null,wsTry=0,rate=null,pollT=null,lastTick=0;
+async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
+async function loadRate(){
+ try{const j=await getJSON('https://api.coinbase.com/v2/exchange-rates?currency=USD');const c=Number(j.data.rates.CAD);if(c>1)rate=c}
+ catch(e){try{const j=await getJSON('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,cad');rate=j.bitcoin.cad/j.bitcoin.usd}catch(e2){}}
+ try{localStorage.setItem('fyb-rate',String(rate||''))}catch(e){}
+}
+function tick(usdP,open24){
+ if(!(usdP>1000))return;
+ P.usd=usdP;if(open24)P.ch24=(usdP/open24-1)*100;
+ if(rate)P.price=usdP*rate;
+ P.at=Date.now();P.status='live';lastTick=P.at;
+ $('connBanner').innerHTML='';$('manualForm').hidden=true;
+ const l=S.hist[S.hist.length-1];if(P.price&&(!l||Date.now()-l.t>3600000)){S.hist.push({t:P.at,p:P.price});if(S.hist.length>400)S.hist.splice(0,S.hist.length-400);save()}
+ schedule();
+}
+let rq=0;function schedule(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;render()})}
+function openWS(){
+ try{if(ws)ws.close()}catch(e){}
+ try{ws=new WebSocket('wss://ws-feed.exchange.coinbase.com')}catch(e){startPoll();return}
+ ws.onopen=()=>{wsTry=0;ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']}))};
+ ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='ticker'&&m.product_id==='BTC-USD')tick(Number(m.price),Number(m.open_24h))}catch(x){}};
+ ws.onclose=()=>{ws=null;startPoll();const d=Math.min(30000,1000*2**wsTry++);setTimeout(()=>{if(!document.hidden)openWS()},d)};
+ ws.onerror=()=>{try{ws.close()}catch(e){}};
+}
+function startPoll(){if(pollT)return;poll();pollT=setInterval(()=>{if(ws&&ws.readyState===1&&Date.now()-lastTick<20000){clearInterval(pollT);pollT=null;return}poll()},10000)}
+async function poll(){
+ try{const j=await getJSON('https://api.coinbase.com/v2/prices/BTC-USD/spot');tick(Number(j.data.amount),null)}
+ catch(e){try{const j=await getJSON('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,cad&include_24hr_change=true');if(j.bitcoin.cad&&j.bitcoin.usd)rate=j.bitcoin.cad/j.bitcoin.usd;tick(j.bitcoin.usd,null);if(j.bitcoin.usd_24h_change!=null)P.ch24=j.bitcoin.usd_24h_change}
+  catch(e2){offline()}}
+}
+function offline(){
+ if(Date.now()-lastTick<60000)return;
+ P.status=P.price?'stale':'off';
+ if(!P.price){const l=S.hist[S.hist.length-1];if(l){P.price=l.p;P.at=l.t}$('manualForm').hidden=false}
+ $('connBanner').innerHTML='<div class="banner">Pas de connexion au prix en direct. Vérifie ton Internet; l\'app réessaie toute seule.</div>';
+ render();
+}
+async function cbCandles(from,to){const out=[],r=rate||1.38;let end=to;
+ for(let i=0;i<8&&end>from;i++){const st=Math.max(from,end-299*864e5);
+  try{const c=await getJSON(`https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400&start=${new Date(st).toISOString()}&end=${new Date(end).toISOString()}`);if(!Array.isArray(c))break;c.forEach(x=>out.push([x[0]*1000,x[4]*r]))}catch(e){break}
+  end=st}
+ return out}
+async function daily(days){
+ const from=Date.now()-days*864e5;let a=[];
+ try{const j=await getJSON('https://api.kraken.com/0/public/OHLC?pair=XBTCAD&interval=1440&since='+Math.floor(from/1000));
+  const k=Object.keys(j.result||{}).find(x=>x!=='last');if(k)a=j.result[k].map(r=>[r[0]*1000,Number(r[4])])}catch(e){}
+ if(a.length<10&&days<=365){try{const j=await getJSON('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=cad&days='+days);if(j.prices)a=j.prices}catch(e){}}
+ const first=a.length?a[0][0]:Date.now();
+ if(first-from>3*864e5)a=(await cbCandles(from,first-864e5)).concat(a);
+ return a.filter(x=>isFinite(x[0])&&isFinite(x[1])).sort((x,y)=>x[0]-y[0]);
+}
+async function loadChart(){const s=await daily(range);if(s.length>1){series=s;render()}else draw()}
+let longS=[];
+async function loadYears(){if(!S.buys.length)return;const fd=S.from?new Date(S.from+'-01T12:00'):new Date(Math.min(...S.buys.filter(b=>b.date).map(b=>pdate(b.date))));const days=Math.min(2000,Math.ceil((Date.now()-fd.getTime())/864e5)+5);longS=await daily(days);if(longS.length)renderYears();else $('years').innerHTML='<tr><td colspan="6" class="note">Historique indisponible pour le moment.</td></tr>'}
+async function startLive(){
+ try{rate=Number(localStorage.getItem('fyb-rate'))||null}catch(e){}
+ await loadRate();setInterval(loadRate,300000);
+ openWS();setTimeout(()=>{if(!lastTick)startPoll()},4000);
+ loadChart();loadYears();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!ws||ws.readyState>1))openWS()});
+function priceAt(t){let b=null;for(const x of longS){if(x[0]<=t)b=x;else break}return b?b[1]:(longS[0]&&longS[0][1])}
+function renderYears(){
+ if(!longS.length||!S.buys.length)return;const B=book(),now=new Date().getFullYear(),rows=[];
+ const fd=S.from?new Date(S.from+'-01T12:00'):new Date(Math.min(...S.buys.filter(b=>b.date).map(b=>pdate(b.date))));const fy=fd.getFullYear();
+ for(let y=fy;y<=now;y++){
+  const t0=y===fy?fd.getTime():new Date(y,0,1).getTime(),t1=y===now?Date.now():new Date(y,11,31,23).getTime();
+  const a=priceAt(t0),b=y===now&&P.price?P.price:priceAt(t1),v=b*B.q,pl=v-B.c;
+  rows.push(`<tr${y===now?' class="here"':''}><td>${y}${y===fy&&fd.getMonth()>0?' (dès '+fd.toLocaleDateString(fr,{month:'long'})+')':y===now?' (à ce jour)':''}</td><td>${esc(money(a))}</td><td>${esc(money(b))}</td><td style="color:${b>=a?'var(--ok)':'var(--bad)'}">${esc(pct((b/a-1)*100))}</td><td>${esc(money(v))}</td><td style="color:${pl>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(pl))} (${esc(pct(pl/B.c*100))})</td></tr>`)}
+ $('years').innerHTML=rows.join('');
+}
+$('ranges').addEventListener('click',e=>{const d=e.target.dataset.d;if(!d)return;range=+d;[...$('ranges').children].forEach(b=>b.setAttribute('aria-pressed',b===e.target));series=[];draw();loadChart()});
+$('manualForm').addEventListener('submit',e=>{e.preventDefault();const v=num($('manual').value);if(!v)return;P.price=v;P.at=Date.now();S.hist.push({t:P.at,p:v});$('manual').value='';save();render()});
+
+/* ---------- edits ---------- */
+const tb=$('ledger').tBodies[0];
+tb.addEventListener('change',e=>{const tr=e.target.closest('tr'),k=e.target.dataset.k;if(!tr||!k)return;const b=S.buys.find(x=>x.id===tr.dataset.id);if(!b)return;
+ b[k]=['btc','cad','fee'].includes(k)?num(e.target.value):e.target.value;save();e.target.blur();render()});
+tb.addEventListener('click',e=>{if(!e.target.dataset.del)return;const tr=e.target.closest('tr');S.buys=S.buys.filter(x=>x.id!==tr.dataset.id);save();render()});
+$('addBuy').onclick=()=>{S.buys.push({id:uid(),date:today(),type:'achat',btc:null,cad:null,fee:0,src:''});save();render()};
+$('addSell').onclick=()=>{S.buys.push({id:uid(),date:today(),type:'vente',btc:null,cad:null,fee:0,src:''});save();render()};
+fields.forEach(f=>$(f).addEventListener('input',e=>{S[f]=num(e.target.value);save();render()}));
+$('tps').addEventListener('input',e=>{const i=e.target.dataset.tp;if(i==null)return;S.tps[i][e.target.dataset.k]=num(e.target.value);save();render()});
+$('tps').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i==null)return;S.tps.splice(i,1);save();render()});
+$('addTp').onclick=()=>{S.tps.push({p:null,s:10});save();render()};
+$('sim').addEventListener('input',e=>{simV=+e.target.value;renderSim(book())});
+
+/* ---------- tabs ---------- */
+const views=['apercu','achats','plan','scenarios'];
+function route(){const h=location.hash.slice(1),v=views.includes(h)?h:'apercu';views.forEach(x=>$('v-'+x).classList.toggle('on',x===v));[...$('nav').children].forEach(a=>{if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')})}
+addEventListener('hashchange',route);route();
+function age(){if(!P.at){$('tage').textContent='';$('hAge').textContent='';return}const s=Math.round((Date.now()-P.at)/1000);$('tage').textContent=s<60?'il y a '+s+' s':s<3600?'il y a '+Math.round(s/60)+' min':new Date(P.at).toLocaleString(fr,{dateStyle:'short',timeStyle:'short'});$('hAge').textContent='· mis à jour '+$('tage').textContent}
+setInterval(age,5000);
+function setPriv(on){document.body.classList.toggle('priv',on);$('privBtn').setAttribute('aria-pressed',on);$('privBtn').textContent=on?'Afficher les montants':'Masquer les montants';try{localStorage.setItem('btc-priv',on?'1':'')}catch(e){}}
+$('privBtn').onclick=()=>setPriv(!document.body.classList.contains('priv'));
+try{if(localStorage.getItem('btc-priv'))setPriv(true)}catch(e){}
+
+render();
+
+function showSetup(){const d=new Date();$('sTo').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');$('setup').hidden=false;setTimeout(()=>$('sQty').focus(),50)}
+$('setupForm').addEventListener('submit',e=>{e.preventDefault();const q=num($('sQty').value),c=num($('sCost').value);if(!q||!c)return;
+ const a=new Date($('sFrom').value+'-15T12:00').getTime(),b=new Date($('sTo').value+'-15T12:00').getTime(),m=new Date((a+b)/2);
+ const ds=m.getFullYear()+'-'+String(m.getMonth()+1).padStart(2,'0')+'-'+String(m.getDate()).padStart(2,'0');
+ S.qty=q;S.cost=c;S.from=$('sFrom').value;S.buys=[{id:uid(),date:ds,type:'achat',btc:q,cad:c,fee:0,src:'Achats '+$('sFrom').value+' à '+$('sTo').value+' (date moyenne)'}];
+ $('setup').hidden=true;save();render();loadYears()});
+if(!S.buys.length)showSetup();
+$('bkDl').onclick=()=>{const b=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='follow-your-btc-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();$('bkMsg').textContent='Copie téléchargée.'};
+$('bkUp').onchange=async e=>{try{const t=await e.target.files[0].text(),o=JSON.parse(t);if(!Array.isArray(o.buys))throw 0;S={...JSON.parse(JSON.stringify(DEF)),...o};save();render();$('bkMsg').textContent='Copie restaurée.'}catch(x){$('bkMsg').textContent='Ce fichier n\'est pas une copie valide.'}e.target.value=''};
+$('reset').onclick=()=>{if($('reset').dataset.c){S=JSON.parse(JSON.stringify(DEF));migrate();save();render();$('reset').textContent='Recommencer à zéro';delete $('reset').dataset.c;showSetup()}else{$('reset').dataset.c=1;$('reset').textContent='Touche encore pour tout effacer'}};
+startLive();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
