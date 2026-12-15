@@ -60,6 +60,8 @@ nav a[aria-current=page]{background:#e8251a;color:#fff}
 .ranges{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;align-items:center}
 .ranges button{background:transparent;border:1px solid #333a40;color:#cfd5da;min-height:36px;padding:0 12px}
 .ranges button[aria-pressed=true]{background:#fff;color:#0b0d0f;border-color:#fff}
+#stratSel{display:flex;flex-wrap:wrap;gap:8px}#stratSel button{background:var(--panel);color:var(--ink);border:1px solid var(--line);min-height:44px;font-weight:600}
+#stratSel button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
 #chart{width:100%;height:clamp(240px,34vw,340px);display:block;color:#fff;touch-action:pan-y}
 .tip{font-size:14px;color:#cfd5da;min-height:22px;font-variant-numeric:tabular-nums}
 .note{font-size:13px;color:var(--mute)}.hero .note{color:#8d969e}
@@ -252,9 +254,10 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
  <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="margin:0">Bot de trading simulé</h2><span class="pill" id="botDay">Chargement…</span></div>
  <p class="note" style="margin-top:8px">Le bot tourne 24 h sur 24 sur GitHub, même quand ton téléphone est fermé. Il achète et vend <b>en simulation</b> à partir de tes BTC, avec de vrais prix. Aucun vrai argent n'est touché. Après 5 jours, tu compares avec le fait d'avoir simplement gardé tes BTC.</p>
  <div class="card" id="radar" style="margin-top:14px"><h3>Radar du marché</h3><div id="radarBody" class="note">Chargement…</div></div>
- <div class="ranges" id="stratSel" style="margin-top:12px"><button type="button" data-s="grille">Petites transactions (100 $ US)</button><button type="button" data-s="tendance">Suivre la tendance</button></div>
+ <div class="ranges" id="stratSel" style="margin-top:12px"><button type="button" data-s="intel">Intelligent (gain net garanti)</button><button type="button" data-s="grille">Petites transactions (100 $ US)</button><button type="button" data-s="tendance">Suivre la tendance</button></div>
  <div id="botMsg"></div>
  <div id="feeBox"></div>
+ <div id="brain"></div>
  <div class="kpis" id="botKpis" style="background:var(--line);border-color:var(--line);margin:16px 0"></div>
  <div class="card" style="margin-bottom:16px"><h3>Valeur : bot contre garder tes BTC</h3><svg id="botChart" style="width:100%;height:220px;display:block" role="img" aria-label="Valeur du portefeuille du bot comparée au fait de garder"></svg><p class="note" id="botLegend"><span style="color:var(--red)">━</span> Bot &nbsp; <span style="color:var(--mute)">━</span> Garder tes BTC</p></div>
  <div class="grid2">
@@ -319,7 +322,8 @@ let S=JSON.parse(JSON.stringify(DEF));
 const LS='fyb-v1';
 try{const s=JSON.parse(localStorage.getItem(LS));if(s)S={...S,...s}}catch(e){}
 function migrate(){if(!(S.v>=2)){S.v=2;S.tps=[];S.goal=null;if(S.sellFee==null)S.sellFee=1;if(S.margin==null)S.margin=1}
- if(!Array.isArray(S.buys))S.buys=[]}
+ if(!Array.isArray(S.buys))S.buys=[];
+ if(!S.intelIntro){S.intelIntro=1;S.botStrat='intel'}}
 migrate();
 
 /* ---------- state: price ---------- */
@@ -627,7 +631,8 @@ $('reset').onclick=()=>{if($('reset').dataset.c){S=JSON.parse(JSON.stringify(DEF
 /* ---------- bot simulé ---------- */
 const BOT_URL='https://raw.githubusercontent.com/cedriereduquebec-bot/Follow-your-btc/bot-data/state.json';
 async function loadBot(){try{const r=await fetch(BOT_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;BS=await r.json();botErr=false}catch(e){botErr=true}renderBot();if(BS)renderSellAlerts()}
-function botTrades(){return S.botStrat==='tendance'?(BS.trades||[]):((BS.grid&&BS.grid.trades)||[])}
+function botTrades(){return S.botStrat==='tendance'?(BS.trades||[]):S.botStrat==='intel'?((BS.smart&&BS.smart.trades)||[]):((BS.grid&&BS.grid.trades)||[])}
+function botInPos(){return S.botStrat==='tendance'?BS.inPos:S.botStrat==='intel'?(BS.smart?BS.smart.inPos:true):(BS.grid?BS.grid.inPos:true)}
 function botCalc(upTo,pxNowC){
  const B=book(),q=B.q,f=(S.botFee??1)/100;let U=q,cash=0,acb=B.acb*q,fees=0,denied=0;const rows=[];
  const tr=botTrades().filter(t=>t.t<=upTo);
@@ -688,16 +693,17 @@ function renderBot(){
  if(!book().q){$('botMsg').innerHTML='<div class="banner">Entre ta position pour voir le bot.</div>';return}
  const rateNow=rate||BS.rate,pxU=P.usd||BS.last.px,pxC=pxU*rateNow,now=Date.now(),end=Math.min(now,BS.endsAt);
  const day=Math.min(5,Math.floor((now-BS.startedAt)/864e5)+1),done=now>=BS.endsAt;
- $('botDay').textContent=done?'Simulation terminée (5 jours)':`Jour ${day} sur 5 · ${(S.botStrat==='tendance'?BS.inPos:(BS.grid?BS.grid.inPos:true))?'en BTC':'en dollars'}`;
+ $('botDay').textContent=done?'Simulation terminée (5 jours)':`Jour ${day} sur 5 · ${botInPos()?'en BTC':'en dollars'}`;
  const R=botCalc(end,pxC),diff=R.val-R.hold;
  const last=BS.last?new Date(BS.last.t):null;
  $('botMsg').innerHTML=last?`<p class="note">Dernière vérification du bot : ${esc(last.toLocaleString(fr,{dateStyle:'medium',timeStyle:'short'}))}. ${done?'':'Fin le '+esc(new Date(BS.endsAt).toLocaleString(fr,{dateStyle:'medium',timeStyle:'short'}))+'.'}</p>`:'';
  $('botKpis').innerHTML=[['Valeur avec le bot',money(R.val),''],['Si tu avais juste gardé',money(R.hold),''],['Bot contre garder',sgn(diff),diff>=0?'var(--ok)':'var(--bad)'],['Frais payés par le bot',money(R.fees),'']].map(([a,b,c])=>`<div class="kpi" style="background:var(--panel)"><div class="note">${esc(a)}</div><div class="fig" style="color:${c||'var(--ink)'}">${esc(b)}</div></div>`).join('');
  const ns=botTrades().filter(t=>t.t<=end).length;
  {const q=book().q,f=(S.botFee??1)/100,step=(BS.grid&&BS.grid.step)||100,gross=step*rateNow*q,feeRT=2*q*pxC*f,net=gross-feeRT,be=step/(2*pxU)*100;
-  $('feeBox').innerHTML=S.botStrat==='tendance'?'':`<div class="banner" style="margin-top:12px"><b>Ce que rapporte un aller-retour de ${esc(step)} $ US</b> avec tes ${esc(btc(q))} : ${esc(money(gross))} avant frais. Les frais à ${esc(S.botFee??1)} % coûtent ${esc(money(feeRT))} (vente + rachat). Résultat par aller-retour : <b style="color:${net>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(net))}</b>.<br><span class="note">Pour que ça rapporte, les frais doivent être sous ${esc(be.toLocaleString(fr,{maximumFractionDigits:3}))} % par transaction. ${esc(ns)} transaction${ns>1?'s':''} jusqu'ici.</span></div>`}
+  $('feeBox').innerHTML=S.botStrat!=='grille'?'':`<div class="banner" style="margin-top:12px"><b>Ce que rapporte un aller-retour de ${esc(step)} $ US</b> avec tes ${esc(btc(q))} : ${esc(money(gross))} avant frais. Les frais à ${esc(S.botFee??1)} % coûtent ${esc(money(feeRT))} (vente + rachat). Résultat par aller-retour : <b style="color:${net>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(net))}</b>.<br><span class="note">Pour que ça rapporte, les frais doivent être sous ${esc(be.toLocaleString(fr,{maximumFractionDigits:3}))} % par transaction. ${esc(ns)} transaction${ns>1?'s':''} jusqu'ici.</span></div>`}
+ renderBrain(pxU,rateNow);
  const rows=R.rows.slice().reverse();
- $('botTrades').innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(new Date(r.t.t).toLocaleString(fr,{dateStyle:'short',timeStyle:'short'}))}</td><td style="color:${r.t.side==='achat'?'var(--ok)':'var(--bad)'}">${esc(r.t.side==='achat'?'Achat':'Vente')}</td><td>${esc(usd(r.t.px))}<br><span class="note">${esc(money(r.t.px*r.t.rate))}</span></td><td>${esc(money(r.fee))}</td><td>${r.gain==null?'—':esc(sgn(r.gain))+(r.den?'<br><span class="note">perte refusée</span>':'')}</td></tr>`).join(''):'<tr><td colspan="5" class="note">Aucune transaction pour l\'instant : le bot garde tes BTC tant que la tendance ne tourne pas.</td></tr>';
+ $('botTrades').innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(new Date(r.t.t).toLocaleString(fr,{dateStyle:'short',timeStyle:'short'}))}</td><td style="color:${r.t.side==='achat'?'var(--ok)':'var(--bad)'}">${esc(r.t.side==='achat'?'Achat':'Vente')}</td><td>${esc(usd(r.t.px))}<br><span class="note">${esc(money(r.t.px*r.t.rate))}</span></td><td>${esc(money(r.fee))}</td><td>${r.gain==null?'—':esc(sgn(r.gain))+(r.den?'<br><span class="note">perte refusée</span>':'')}</td></tr>`).join(''):'<tr><td colspan="5" class="note">Aucune transaction pour l\'instant : le bot garde tes BTC en attendant son signal.</td></tr>';
  const lt=botTrades().slice(-1)[0];$('botWhy').textContent=lt?'Dernière raison : '+lt.why+'.':'';
  const tx=(S.tax||50)/100,net=R.realized;
  $('botTax').innerHTML=`<table><tbody>
@@ -708,17 +714,31 @@ function renderBot(){
  <p class="note">Le bot vend avec ton vrai coût moyen (${esc(money(book().acb))} par BTC). Une vente sous ce coût crée une perte, mais si le bot rachète dans les 30 jours, l'impôt la refuse (perte apparente). En tradant souvent, Revenu Québec et l'ARC peuvent traiter tes gains comme un revenu d'entreprise, imposé au complet. Taux utilisé : ${esc(S.tax)} % (onglet « Mon plan »).</p>`;
  drawBot(rateNow);
 }
+function kfmt(v){const x=S.valCur==='usd'?v/(rate||BS.rate):v;return (x/1000).toLocaleString(fr,{minimumFractionDigits:1,maximumFractionDigits:1})+' k$'}
+function renderBrain(pxU,rateNow){
+ const M=BS.smart,L=M&&M.last;if(S.botStrat!=='intel'){$('brain').innerHTML='';return}
+ if(!L){$('brain').innerHTML='<div class="banner" style="margin-top:12px">Le bot intelligent démarre au prochain tour (moins de 10 minutes).</div>';return}
+ const q=book().q,uf=S.botFee??1,mis=Math.abs(uf-L.feePct)>0.001;
+ const goal=M.inPos?`<b>En BTC.</b> Il vend dès que le prix atteint <b>${esc(usd(L.target))}</b> (+${esc(L.needPct.toLocaleString(fr,{maximumFractionDigits:1}))} % sur son dernier achat). À ce prix, l'aller-retour paie les frais et laisse un gain net. Il ne vend jamais à perte.`
+  :`<b>En dollars, gain mis de côté.</b> Il rachète dès que le prix descend à <b>${esc(usd(L.rebuy))}</b> : là, il récupère plus de BTC qu'il en a vendu, frais payés. Si le marché repart fort à la hausse, il rachète aussi pour ne pas rater la montée.`;
+ const dist=M.inPos?L.target/pxU-1:pxU/L.rebuy-1;
+ $('brain').innerHTML=`<div class="card" style="margin-top:12px"><h3>Ce que pense le bot intelligent</h3>
+ <p style="margin:0 0 8px">${goal}</p><p class="note" style="margin:0 0 10px">Prix actuel ${esc(usd(pxU))}, encore ${esc((Math.max(0,dist)*100).toLocaleString(fr,{maximumFractionDigits:1}))} % à faire.</p>
+ <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${L.parts.map(p=>`<span class="pill" style="color:${p[1]>0?'var(--ok)':'var(--bad)'};border-color:${p[1]>0?'var(--ok)':'var(--bad)'}">${p[1]>0?'+':'−'} ${esc(p[0])}</span>`).join('')}</div>
+ <p class="note" style="margin:0">Note du marché : <b>${esc(L.score>0?'+'+L.score:L.score)}</b>. À +2 ou plus quand la cible est atteinte, il laisse courir le gain avec un petit stop suiveur au lieu de vendre tout de suite. Pas d'achat dans l'heure avant une annonce majeure (Fed, inflation, emploi).${mis?` <b>Attention :</b> le bot calcule avec des frais de ${esc(L.feePct)} % par transaction, toi tu as ${esc(uf)} %.`:''}</p></div>`;
+}
 function drawBot(rateNow){
  const svg=$('botChart'),W=svg.clientWidth||600,H=220,eq=(BS.equity||[]).filter(e=>e.t<=BS.endsAt);
  if(eq.length<2){svg.innerHTML=`<text x="${W/2}" y="110" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">La courbe apparaît après quelques vérifications du bot</text>`;return}
  const pts=eq.map(e=>{const pc=e.px*rateNow,r=botCalc(e.t,pc);return[e.t,r.val,r.hold]});
+ const nowT=Math.min(Date.now(),BS.endsAt);if(P.usd&&nowT>pts[pts.length-1][0]){const r=botCalc(nowT,P.usd*rateNow);pts.push([nowT,r.val,r.hold])}
  const ys=pts.flatMap(p=>[p[1],p[2]]),mn=Math.min(...ys)*.995,mx=Math.max(...ys)*1.005,t0=pts[0][0],t1=pts[pts.length-1][0];
  const X=t=>8+(t-t0)/(t1-t0||1)*(W-90),Y=v=>10+(1-(v-mn)/(mx-mn||1))*(H-34);
  const path=k=>pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[k]).toFixed(1)).join('');
  const marks=botTrades().filter(t=>t.t>=t0&&t.t<=t1).map(t=>`<line x1="${X(t.t)}" x2="${X(t.t)}" y1="10" y2="${H-24}" stroke="${t.side==='achat'?'#4cc38a':'#e8251a'}" stroke-opacity=".35"/>`).join('');
  const lp=pts[pts.length-1];
  svg.innerHTML=`${marks}<path d="${path(2)}" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2"/><path d="${path(1)}" fill="none" stroke="#e8251a" stroke-width="2.5"/>
- <text x="${W-78}" y="${Y(lp[1])+4}" font-size="12" fill="#e8251a">${esc(Math.round(lp[1]/1000))} k$</text><text x="${W-78}" y="${Y(lp[2])+(Math.abs(Y(lp[1])-Y(lp[2]))<14?16:4)}" font-size="12" fill="currentColor" opacity=".7">${esc(Math.round(lp[2]/1000))} k$</text>
+ <text x="${W-78}" y="${Y(lp[1])+4}" font-size="12" fill="#e8251a">${esc(kfmt(lp[1]))}</text><text x="${W-78}" y="${Y(lp[2])+(Math.abs(Y(lp[1])-Y(lp[2]))<14?16:4)}" font-size="12" fill="currentColor" opacity=".7">${esc(kfmt(lp[2]))}</text>
  <text x="8" y="${H-6}" font-size="12" fill="currentColor" opacity=".6">${esc(new Date(t0).toLocaleDateString(fr,{day:'numeric',month:'short'}))}</text><text x="${W-90}" y="${H-6}" font-size="12" fill="currentColor" opacity=".6" text-anchor="end">${esc(new Date(t1).toLocaleString(fr,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</text>`;
 }
 ['pxCur','valCur'].forEach(k=>{$(k).value=S[k]||(k==='pxCur'?'usd':'cad');$(k).addEventListener('change',e=>{S[k]=e.target.value;save();render();renderBot()})});
