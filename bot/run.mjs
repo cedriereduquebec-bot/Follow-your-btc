@@ -1,0 +1,70 @@
+// Follow Your BTC — robot de trading SIMULÉ (aucun vrai argent, aucune connexion à un compte).
+// Tourne sur GitHub Actions toutes les 10 minutes. Il décide d'acheter ou de vendre 1 BTC "virtuel"
+// selon des règles techniques simples, et écrit ses décisions dans bot-data/state.json.
+// L'app applique ensuite TA quantité, TES frais et TON coût pour calculer le résultat.
+import fs from 'node:fs';
+
+const FILE = process.argv[2] || 'state.json';
+const DAYS = 5;
+
+async function getJSON(u) {
+  const r = await fetch(u, { headers: { 'User-Agent': 'follow-your-btc-bot' } });
+  if (!r.ok) throw new Error(u + ' -> ' + r.status);
+  return r.json();
+}
+const ema = (arr, n) => { const k = 2 / (n + 1); let e = arr[0]; return arr.map(v => (e = v * k + e * (1 - k))); };
+function rsi(arr, n = 14) {
+  const out = Array(arr.length).fill(50); let g = 0, l = 0;
+  for (let i = 1; i < arr.length; i++) {
+    const d = arr[i] - arr[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+    if (i <= n) { g += up / n; l += dn / n; } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; }
+    out[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  return out;
+}
+
+let S = null;
+try { S = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+
+// Bougies de 15 minutes, BTC-USD (Coinbase). Format: [time, low, high, open, close, volume], plus récente en premier.
+const raw = await getJSON('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=900');
+const c = raw.map(x => ({ t: x[0] * 1000, close: x[4] })).sort((a, b) => a.t - b.t);
+c.pop(); // la dernière bougie n'est pas terminée
+const closes = c.map(x => x.close);
+const e20 = ema(closes, 20), e50 = ema(closes, 50), r = rsi(closes);
+let rate = S?.rate || 1.38;
+try { const j = await getJSON('https://api.coinbase.com/v2/exchange-rates?currency=USD'); rate = Number(j.data.rates.CAD) || rate; } catch {}
+const spot = Number((await getJSON('https://api.coinbase.com/v2/prices/BTC-USD/spot')).data.amount);
+const now = Date.now();
+
+if (!S) {
+  S = { version: 1, startedAt: now, endsAt: now + DAYS * 864e5, startPx: spot, startRate: rate,
+        inPos: true, lastT: c[c.length - 1].t, cooldown: 0, trades: [], equity: [] };
+  console.log('Nouveau départ à', spot);
+}
+
+const running = now < S.endsAt;
+if (running) {
+  for (let i = 0; i < c.length; i++) {
+    if (c[i].t <= S.lastT || i < 60) continue;
+    S.lastT = c[i].t;
+    if (S.cooldown > 0) { S.cooldown--; continue; }
+    const px = c[i].close, why = [];
+    if (S.inPos && px < e50[i] && e20[i] < e50[i] && r[i] < 45) {
+      why.push('tendance baissière (prix sous la moyenne 50, moyenne 20 sous la 50)', 'RSI ' + r[i].toFixed(0));
+      S.trades.push({ t: c[i].t, side: 'vente', px, rate, why: why.join(', ') });
+      S.inPos = false; S.cooldown = 4;
+    } else if (!S.inPos && e20[i] > e50[i] && px > e20[i] && r[i] > 52) {
+      why.push('tendance haussière (moyenne 20 au-dessus de la 50, prix au-dessus)', 'RSI ' + r[i].toFixed(0));
+      S.trades.push({ t: c[i].t, side: 'achat', px, rate, why: why.join(', ') });
+      S.inPos = true; S.cooldown = 4;
+    }
+  }
+}
+S.equity.push({ t: now, px: spot });
+if (S.equity.length > 3000) S.equity = S.equity.filter((_, i) => i % 2 === 0);
+const i = closes.length - 1;
+S.last = { t: now, px: spot, rate, ema20: e20[i], ema50: e50[i], rsi: r[i], running };
+S.rate = rate;
+fs.writeFileSync(FILE, JSON.stringify(S));
+console.log(running ? 'En cours' : 'Terminé', S.inPos ? 'en BTC' : 'en dollars', 'trades:', S.trades.length, 'prix:', spot);
