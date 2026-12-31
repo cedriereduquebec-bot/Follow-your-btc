@@ -132,6 +132,7 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
    <div class="row" style="gap:8px"><span class="dot" id="dot2"></span><span class="lab">Bitcoin en direct</span><span class="lab" id="hAge"></span></div>
    <div class="huge" id="hUsd">Connexion…</div>
    <div class="row" style="gap:14px;font-size:18px"><span id="hCad" style="color:#cfd5da"></span><span id="h24"></span></div>
+   <div id="hDay" class="row" style="gap:8px 18px;font-size:16px;margin-top:8px;color:#cfd5da;flex-wrap:wrap"></div>
   </div>
   <div id="connBanner"></div>
   <div class="lab">Valeur de tes <span id="qtyLab">BTC</span> en ce moment</div>
@@ -386,7 +387,7 @@ function render(){
  $('tprice').textContent=p?(S.pxCur==='cad'?(rate?usd(p/rate):''):moneyCAD(p)):'—';$('pairLab').textContent=S.pxCur==='cad'?'BTC/CAD':'BTC/USD';$('otherLab').textContent=S.pxCur==='cad'?'USD':'CAD';
  $('tusd').textContent=p?pxShow(p):(P.status==='wait'?'Connexion…':'—');
  {const h=$('hUsd'),nv=p?pxShow(p):(P.status==='wait'?'Connexion…':'Prix indisponible');if(h.textContent!==nv&&h.textContent!=='Connexion…'){h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}h.textContent=nv;
-  $('hCad').textContent=p?pxOther(p):'';$('h24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))} en 24 h</span>`:'';$('dot2').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'')}if(oldT!=='—'&&oldT!==$('tusd').textContent){const t=$('tusd');t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')}
+  $('hCad').textContent=p?pxOther(p):'';$('h24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))} en 24 h</span>`:'';$('dot2').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'');renderDay()}if(oldT!=='—'&&oldT!==$('tusd').textContent){const t=$('tusd');t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')}
  $('t24').innerHTML=P.ch24!=null?`<span class="${P.ch24>=0?'pos':'neg'}">${esc(pct(P.ch24))}</span>`:'';
  $('dot').className='dot '+({live:'on',stale:'stale',off:'off'}[P.status]||'');
  if(p){
@@ -523,8 +524,21 @@ async function loadRate(){
  catch(e){try{const j=await getJSON('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,cad');rate=j.bitcoin.cad/j.bitcoin.usd}catch(e2){}}
  try{localStorage.setItem('fyb-rate',String(rate||''))}catch(e){}
 }
+function dayKey(){const d=new Date();return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()}
+function dayRoll(){const k=dayKey();if(P.dayKey!==k){P.dayKey=k;P.dayHi=null;P.dayLo=null;P.dayHiT=null}}
+function dayMark(px,t,lo){dayRoll();if(P.dayHi==null||px>P.dayHi){P.dayHi=px;P.dayHiT=t}const l=lo??px;if(P.dayLo==null||l<P.dayLo)P.dayLo=l}
+async function loadDay(){try{const m=new Date();m.setHours(0,0,0,0);const t0=m.getTime()/1000;
+ const c=(await getJSON('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=300')).filter(x=>x[0]>=t0);
+ c.forEach(x=>dayMark(x[2],x[0]*1000,x[1]));renderDay()}catch(e){}}
+function renderDay(){const el=$('hDay');if(!el)return;dayRoll();if(P.dayHi==null||!rate){el.innerHTML='';return}
+ const at=P.usd?P.usd/P.dayHi-1:null,top=at!=null&&at>-0.0005;
+ el.innerHTML=`<span>Sommet du jour <b style="color:#fff">${esc(pxShow(P.dayHi*rate))}</b>${P.dayHiT?' <span style="opacity:.7">à '+esc(new Date(P.dayHiT).toLocaleTimeString(fr,{hour:'2-digit',minute:'2-digit'}))+'</span>':''}</span>`+
+  (P.dayLo!=null?`<span>Creux du jour <b style="color:#fff">${esc(pxShow(P.dayLo*rate))}</b></span>`:'')+
+  (at!=null?`<span class="${top?'pos':''}">${top?'On est au sommet du jour':esc(pct(at*100))+' sous le sommet'}</span>`:'')}
+setInterval(loadDay,5*60e3);setTimeout(loadDay,500);
 function tick(usdP,open24){
  if(!(usdP>1000))return;
+ dayMark(usdP,Date.now());
  P.usd=usdP;if(open24)P.ch24=(usdP/open24-1)*100;
  if(rate)P.price=usdP*rate;
  P.at=Date.now();P.status='live';lastTick=P.at;
