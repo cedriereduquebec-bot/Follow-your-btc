@@ -1,4 +1,6 @@
 {
   "feePct": 1,
-  "marginPct": 0.3
+  "marginPct": 0.3,
+  "minScore": 75,
+  "minGapH": 6
 }

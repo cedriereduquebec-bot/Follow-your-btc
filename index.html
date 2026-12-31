@@ -258,7 +258,7 @@ body:not(.wOpen) :is(#wallet,#tpl,#v-apercu>section){display:none!important}
 
 <div class="view" id="v-bot"><section><div class="wrap">
  <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="margin:0">Bot de trading simulé</h2><span class="pill" id="botDay">Chargement…</span></div>
- <div class="ranges" id="stratSel" style="margin-top:12px"><button type="button" data-s="intel">Intelligent (gain net garanti)</button><button type="button" data-s="grille">Petites transactions (100 $ US)</button><button type="button" data-s="tendance">Suivre la tendance</button></div>
+ <div class="ranges" id="stratSel" style="margin-top:12px"><button type="button" data-s="patient" aria-pressed="true">Bot Patient</button></div>
  <div class="kpis" id="botKpis" style="background:var(--line);border-color:var(--line);margin:12px 0 16px"></div>
  <div id="botMsg"></div>
  <div class="card" style="margin-bottom:16px"><h3>Valeur : bot contre garder tes BTC</h3><svg id="botChart" style="width:100%;height:220px;display:block" role="img" aria-label="Valeur du portefeuille du bot comparée au fait de garder"></svg><p class="note" id="botLegend"><span style="color:var(--red)">━</span> Bot &nbsp; <span style="color:var(--mute)">━</span> Garder tes BTC</p></div>
@@ -271,7 +271,7 @@ body:not(.wOpen) :is(#wallet,#tpl,#v-apercu>section){display:none!important}
    <div id="botTax"></div>
   </div>
  <div class="card" id="radar" style="margin-top:16px"><h3>Radar du marché</h3><div id="radarBody" class="note">Chargement…</div></div>
- <p class="note" style="margin-top:8px">Le bot tourne 24 h sur 24 sur GitHub, même quand ton téléphone est fermé. Il achète et vend <b>en simulation</b> à partir de tes BTC, avec de vrais prix. Aucun vrai argent n'est touché. Après 5 jours, tu compares avec le fait d'avoir simplement gardé tes BTC.</p>
+ <p class="note" style="margin-top:8px">Le bot tourne 24 h sur 24 sur GitHub, même quand ton téléphone est fermé. Il achète et vend <b>en simulation</b> à partir de tes BTC, avec de vrais prix. Aucun vrai argent n'est touché. Après 14 jours, tu compares avec le fait d'avoir simplement gardé tes BTC.</p>
  <div class="card" style="margin-top:20px"><h3>Recevoir les signaux sur ton cell</h3>
   <ol class="note" style="padding-left:20px;margin:0">
    <li>Installe l'app gratuite <b>ntfy</b> (App Store ou Google Play).</li>
@@ -280,12 +280,11 @@ body:not(.wOpen) :is(#wallet,#tpl,#v-apercu>section){display:none!important}
   </ol>
   <p class="note">Tu peux aussi les voir dans un navigateur : <a href="https://ntfy.sh/fybtc-0248632d0416e500">ntfy.sh/fybtc-0248632d0416e500</a></p></div>
  <h3 style="margin-top:20px">Les règles du bot</h3>
- <ul class="l note"><li><b>Intelligent :</b> il note le marché (tendance, élan RSI, peur et avidité, ton des nouvelles) et ne vend jamais à perte. Il vend dès que le prix dépasse son dernier achat assez pour payer les frais de vente et de rachat plus 0,3 %. Si le marché est fort, il laisse courir avec un petit stop suiveur. Il rachète dès que le prix redescend assez pour que l'aller-retour ait rapporté plus que les frais (gain verrouillé), ou si une forte hausse repart. Pas d'achat dans l'heure avant une annonce majeure.</li>
- <li><b>Petites transactions :</b> il vend tout quand le prix monte de 100 $ US depuis son dernier achat, et rachète tout quand il redescend de 100 $ US depuis sa dernière vente. Il vérifie le prix minute par minute.</li>
- <li><b>Suivre la tendance :</b> il regarde le prix toutes les 15 minutes. Il <b>vend</b> quand la tendance tourne à la baisse : le prix passe sous sa moyenne des 50 dernières périodes, la moyenne courte (20) passe sous la longue (50) et le RSI est sous 45.</li>
- <li>Il <b>rachète</b> quand la tendance redevient haussière : la moyenne 20 repasse au-dessus de la 50, le prix est au-dessus de la moyenne 20 et le RSI dépasse 52.</li>
- <li>Après chaque transaction, il attend au moins une heure pour ne pas multiplier les frais.</li>
- <li>C'est une simulation. Un bon résultat sur 5 jours ne prouve pas que ça marcherait sur 5 mois.</li></ul>
+ <ul class="l note"><li><b>Il est patient :</b> la plupart du temps, il ne fait rien. Il regarde le prix chaque heure et note deux convictions sur 100 : « creux probable » et « sommet probable ».</li>
+ <li><b>Ce qu'il regarde :</b> les moyennes mobiles 50 et 200 jours (et le multiple de Mayer, prix divisé par la MA 200), les croisements doré et de la mort MA 50 / MA 200, le MACD, le RSI sur 1 h et sur 6 h, le RSI stochastique, les bandes de Bollinger, les volumes de panique ou d'euphorie, l'indice de peur et d'avidité, la chute ou la hausse sur 7 jours, le ton des nouvelles et les annonces de la Fed. Il attend aussi une bougie de retournement pour ne pas acheter un couteau qui tombe.</li>
+ <li><b>Les frais d'abord :</b> il vend seulement si le gain sur son achat paie la vente, le rachat et 0,3 % de plus, et que le recul attendu vaut la peine. Il rachète seulement assez bas pour avoir plus de BTC qu'avant, frais payés.</li>
+ <li><b>Comme les bots connus :</b> c'est un mélange des approches « retour à la moyenne » (acheter les excès de baisse, vendre les excès de hausse) et des filtres de tendance qu'utilisent les bots de swing trading. Il évite la grille serrée, qui se fait manger par les frais.</li>
+ <li><b>Limites :</b> personne ne peut être certain d'un creux ou d'un sommet. Il peut vendre trop tôt avant une grosse hausse, ou ne rien faire pendant 14 jours. C'est une simulation : aucun vrai argent n'est touché.</li></ul>
 </div></section></div>
 
 <div class="view" id="v-scenarios"><section><div class="wrap">
@@ -322,13 +321,13 @@ const pdate=s=>{if(!s)return null;const [y,m,d]=s.split('-').map(Number);return 
 const uid=()=>Math.random().toString(36).slice(2,10);
 
 const DEF={qty:null,cost:null,from:null,nw:null,tax:50,goal:1000000,goalYear:2030,maxPct:40,dd:50,alLow:null,alHigh:null,
- tps:[],hist:[],buys:null,sellFee:1,margin:1,v:2,botFee:1,botStrat:'grille',pxCur:'usd',valCur:'cad'};
+ tps:[],hist:[],buys:null,sellFee:1,margin:1,v:2,botFee:1,botStrat:'patient',pxCur:'usd',valCur:'cad'};
 let S=JSON.parse(JSON.stringify(DEF));
 const LS='fyb-v1';
 try{const s=JSON.parse(localStorage.getItem(LS));if(s)S={...S,...s}}catch(e){}
 function migrate(){if(!(S.v>=2)){S.v=2;S.tps=[];S.goal=null;if(S.sellFee==null)S.sellFee=1;if(S.margin==null)S.margin=1}
  if(!Array.isArray(S.buys))S.buys=[];
- if(!S.intelIntro){S.intelIntro=1;S.botStrat='intel'}}
+ S.botStrat='patient'}
 migrate();
 
 /* ---------- state: price ---------- */
@@ -650,8 +649,8 @@ $('reset').onclick=()=>{if($('reset').dataset.c){S=JSON.parse(JSON.stringify(DEF
 /* ---------- bot simulé ---------- */
 const BOT_URL='https://raw.githubusercontent.com/cedriereduquebec-bot/Follow-your-btc/bot-data/state.json';
 async function loadBot(){try{const r=await fetch(BOT_URL+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;BS=await r.json();botErr=false}catch(e){botErr=true}renderBot();if(BS)renderSellAlerts()}
-function botTrades(){return S.botStrat==='tendance'?(BS.trades||[]):S.botStrat==='intel'?((BS.smart&&BS.smart.trades)||[]):((BS.grid&&BS.grid.trades)||[])}
-function botInPos(){return S.botStrat==='tendance'?BS.inPos:S.botStrat==='intel'?(BS.smart?BS.smart.inPos:true):(BS.grid?BS.grid.inPos:true)}
+function botTrades(){return (BS.patient&&BS.patient.trades)||[]}
+function botInPos(){return BS.patient?BS.patient.inPos:true}
 function botCalc(upTo,pxNowC){
  const B=book(),q=B.q,f=(S.botFee??1)/100;let U=q,cash=0,acb=B.acb*q,fees=0,denied=0;const rows=[];
  const tr=botTrades().filter(t=>t.t<=upTo);
@@ -705,14 +704,14 @@ function renderSellAlerts(){
 function renderBot(){
  if(!$('v-bot').classList.contains('on')&&BS)return;
  const fee=$('botFee');if(document.activeElement!==fee)fee.value=S.botFee??1;
- [...$('stratSel').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===(S.botStrat||'grille')));
+ [...$('stratSel').children].forEach(b=>b.setAttribute('aria-pressed',true));
  if(!BS){$('botDay').textContent=botErr?'Pas encore démarré':'Chargement…';
   $('botMsg').innerHTML=botErr?'<div class="banner">Le bot démarre dans les prochaines minutes. Reviens un peu plus tard.</div>':'';return}
  renderRadar();renderSellAlerts();
  if(!book().q){$('botMsg').innerHTML='<div class="banner">Entre ta position pour voir le bot.</div>';return}
  const rateNow=rate||BS.rate,pxU=P.usd||BS.last.px,pxC=pxU*rateNow,now=Date.now(),end=Math.min(now,BS.endsAt);
- const day=Math.min(5,Math.floor((now-BS.startedAt)/864e5)+1),done=now>=BS.endsAt;
- $('botDay').textContent=done?'Simulation terminée (5 jours)':`Jour ${day} sur 5 · ${botInPos()?'en BTC':'en dollars'}`;
+ const ND=Math.round((BS.endsAt-BS.startedAt)/864e5),day=Math.min(ND,Math.floor((now-BS.startedAt)/864e5)+1),done=now>=BS.endsAt;
+ $('botDay').textContent=done?`Simulation terminée (${ND} jours)`:`Jour ${day} sur ${ND} · ${botInPos()?'en BTC':'en dollars'}`;
  const R=botCalc(end,pxC),diff=R.val-R.hold;
  const last=BS.last?new Date(BS.last.t):null;
  $('botMsg').innerHTML=last?`<p class="note">Dernière vérification du bot : ${esc(last.toLocaleString(fr,{dateStyle:'medium',timeStyle:'short'}))}. ${done?'':'Fin le '+esc(new Date(BS.endsAt).toLocaleString(fr,{dateStyle:'medium',timeStyle:'short'}))+'.'}</p>`:'';
@@ -722,7 +721,7 @@ function renderBot(){
   $('feeBox').innerHTML=S.botStrat!=='grille'?'':`<div class="banner" style="margin-top:12px"><b>Ce que rapporte un aller-retour de ${esc(step)} $ US</b> avec tes ${esc(btc(q))} : ${esc(money(gross))} avant frais. Les frais à ${esc(S.botFee??1)} % coûtent ${esc(money(feeRT))} (vente + rachat). Résultat par aller-retour : <b style="color:${net>=0?'var(--ok)':'var(--bad)'}">${esc(sgn(net))}</b>.<br><span class="note">Pour que ça rapporte, les frais doivent être sous ${esc(be.toLocaleString(fr,{maximumFractionDigits:3}))} % par transaction. ${esc(ns)} transaction${ns>1?'s':''} jusqu'ici.</span></div>`}
  renderBrain(pxU,rateNow);
  const rows=R.rows.slice().reverse();
- $('botTrades').innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(new Date(r.t.t).toLocaleString(fr,{dateStyle:'short',timeStyle:'short'}))}</td><td style="color:${r.t.side==='achat'?'var(--ok)':'var(--bad)'}">${esc(r.t.side==='achat'?'Achat':'Vente')}</td><td>${esc(usd(r.t.px))}<br><span class="note">${esc(money(r.t.px*r.t.rate))}</span></td><td>${esc(money(r.fee))}</td><td>${r.gain==null?'—':esc(sgn(r.gain))+(r.den?'<br><span class="note">perte refusée</span>':'')}</td></tr>`).join(''):'<tr><td colspan="5" class="note">Aucune transaction pour l\'instant : le bot garde tes BTC en attendant son signal.</td></tr>';
+ $('botTrades').innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(new Date(r.t.t).toLocaleString(fr,{dateStyle:'short',timeStyle:'short'}))}</td><td style="color:${r.t.side==='achat'?'var(--ok)':'var(--bad)'}">${esc(r.t.side==='achat'?'Achat':'Vente')}</td><td>${esc(usd(r.t.px))}<br><span class="note">${esc(money(r.t.px*r.t.rate))}</span></td><td>${esc(money(r.fee))}</td><td>${r.gain==null?'—':esc(sgn(r.gain))+(r.den?'<br><span class="note">perte refusée</span>':'')}</td></tr>`).join(''):'<tr><td colspan="5" class="note">Aucune transaction pour l\'instant : le bot est patient. Il garde tes BTC tant qu\'il ne voit pas un sommet probable.</td></tr>';
  const lt=botTrades().slice(-1)[0];$('botWhy').textContent=lt?'Dernière raison : '+lt.why+'.':'';
  const tx=(S.tax||50)/100,net=R.realized;
  $('botTax').innerHTML=`<table><tbody>
@@ -735,16 +734,20 @@ function renderBot(){
 }
 function kfmt(v){const x=S.valCur==='usd'?v/(rate||BS.rate):v;return (x/1000).toLocaleString(fr,{minimumFractionDigits:1,maximumFractionDigits:1})+' k$'}
 function renderBrain(pxU,rateNow){
- const M=BS.smart,L=M&&M.last;if(S.botStrat!=='intel'){$('brain').innerHTML='';return}
- if(!L){$('brain').innerHTML='<div class="banner" style="margin-top:12px">Le bot intelligent démarre au prochain tour (moins de 10 minutes).</div>';return}
- const q=book().q,uf=S.botFee??1,mis=Math.abs(uf-L.feePct)>0.001;
- const goal=M.inPos?`<b>En BTC.</b> Il vend dès que le prix atteint <b>${esc(usd(L.target))}</b> (+${esc(L.needPct.toLocaleString(fr,{maximumFractionDigits:1}))} % sur son dernier achat). À ce prix, l'aller-retour paie les frais et laisse un gain net. Il ne vend jamais à perte.`
-  :`<b>En dollars, gain mis de côté.</b> Il rachète dès que le prix descend à <b>${esc(usd(L.rebuy))}</b> : là, il récupère plus de BTC qu'il en a vendu, frais payés. Si le marché repart fort à la hausse, il rachète aussi pour ne pas rater la montée.`;
- const dist=M.inPos?L.target/pxU-1:pxU/L.rebuy-1;
- $('brain').innerHTML=`<div class="card" style="margin-top:12px"><h3>Ce que pense le bot intelligent</h3>
- <p style="margin:0 0 8px">${goal}</p><p class="note" style="margin:0 0 10px">Prix actuel ${esc(usd(pxU))}, encore ${esc((Math.max(0,dist)*100).toLocaleString(fr,{maximumFractionDigits:1}))} % à faire.</p>
- <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${L.parts.map(p=>`<span class="pill" style="color:${p[1]>0?'var(--ok)':'var(--bad)'};border-color:${p[1]>0?'var(--ok)':'var(--bad)'}">${p[1]>0?'+':'−'} ${esc(p[0])}</span>`).join('')}</div>
- <p class="note" style="margin:0">Note du marché : <b>${esc(L.score>0?'+'+L.score:L.score)}</b>. À +2 ou plus quand la cible est atteinte, il laisse courir le gain avec un petit stop suiveur au lieu de vendre tout de suite. Pas d'achat dans l'heure avant une annonce majeure (Fed, inflation, emploi).${mis?` <b>Attention :</b> le bot calcule avec des frais de ${esc(L.feePct)} % par transaction, toi tu as ${esc(uf)} %.`:''}</p></div>`;
+ const M=BS.patient,L=M&&M.last;
+ if(!L){$('brain').innerHTML='<div class="banner" style="margin-top:12px">Le bot Patient démarre au prochain tour (moins de 10 minutes).</div>';return}
+
+ const bar=(lab,v,col)=>`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><span>${esc(lab)}</span><b>${esc(v)}/100</b></div><div style="height:10px;background:var(--line);border-radius:5px;overflow:hidden"><div style="height:100%;width:${Math.min(100,v)}%;background:${col}"></div></div></div>`;
+ const pills=a=>a.filter(p=>p[1]>0).map(p=>`<span class="pill">${esc(p[0])}</span>`).join(' ')||'<span class="note">aucun signal</span>';
+ const goal=M.inPos?`<b>En BTC, il attend un sommet.</b> Il vend seulement si la conviction « sommet » atteint ${esc(L.minScore)}/100, que le prix commence à s'essouffler, et que le prix est au moins à <b>${esc(usd(L.target))}</b> (+${esc(L.needPct.toLocaleString(fr,{maximumFractionDigits:1}))} % sur son achat, frais payés). Il ne vend jamais à perte.`
+  :`<b>En dollars, il attend un creux.</b> Il rachète seulement si la conviction « creux » atteint ${esc(L.minScore)}/100, que le rebond commence, et que le prix est sous <b>${esc(usd(L.rebuy))}</b> : il récupère alors plus de BTC qu'il en avait. Si le marché repart nettement à la hausse, il rachète pour ne pas rater la montée.`;
+ const uf=S.botFee??1,mis=Math.abs(uf-L.feePct)>0.001;
+ $('brain').innerHTML=`<div class="card" style="margin-bottom:16px"><h3>Ce que pense le bot Patient</h3>
+ <p style="margin:0 0 10px">${goal}</p>
+ ${bar('Conviction « creux » (acheter)',L.botScore,'var(--ok)')}<div style="margin:2px 0 10px">${pills(L.bot)}</div>
+ ${bar('Conviction « sommet » (vendre)',L.topScore,'var(--red)')}<div style="margin:2px 0 10px">${pills(L.top)}</div>
+ ${(L.info||[]).length?`<div style="margin:4px 0 10px"><div class="note" style="margin-bottom:4px">Tendance de fond</div>${L.info.map(p=>`<span class="pill" style="color:${p[1]>0?'var(--ok)':'var(--bad)'};border-color:${p[1]>0?'var(--ok)':'var(--bad)'}">${esc(p[0])}</span>`).join(' ')}</div>`:''}
+ <p class="note" style="margin:0">Prix actuel ${esc(usd(pxU))}. Il agit à ${esc(L.minScore)}/100 ou plus, attend au moins 6 h entre deux transactions, et n'achète pas dans les 2 h avant une annonce majeure.${mis?` <b>Attention :</b> le bot calcule avec des frais de ${esc(L.feePct)} % par transaction, toi tu as ${esc(uf)} %.`:''}</p></div>`;
 }
 function drawBot(rateNow){
  const svg=$('botChart'),W=svg.clientWidth||600,H=220,eq=(BS.equity||[]).filter(e=>e.t<=BS.endsAt);

@@ -1,13 +1,15 @@
 // Follow Your BTC — robot de trading SIMULÉ (aucun vrai argent, aucune connexion à un compte).
-// Tourne sur GitHub Actions toutes les 10 minutes. Il décide d'acheter ou de vendre 1 BTC "virtuel"
-// selon des règles techniques simples, et écrit ses décisions dans bot-data/state.json.
+// Tourne sur GitHub Actions toutes les 10 minutes et écrit ses décisions dans bot-data/state.json.
+// Stratégie « Patient » : il garde ou attend la plupart du temps, et n'agit que quand plusieurs signaux
+// indépendants disent en même temps « creux probable » ou « sommet probable », et que le mouvement attendu
+// rapporte nettement plus que les frais. Personne ne peut être certain d'un creux ou d'un sommet.
 // L'app applique ensuite TA quantité, TES frais et TON coût pour calculer le résultat.
 import fs from 'node:fs';
 
 const FILE = process.argv[2] || 'state.json';
 const NTFY_TOPIC = 'fybtc-0248632d0416e500'; // notifications: app ntfy, s'abonner à ce sujet
 const APP = 'https://cedriereduquebec-bot.github.io/Follow-your-btc/#bot';
-const DAYS = 5;
+const DAYS = 14, VERSION = 2;
 
 async function getJSON(u) {
   const r = await fetch(u, { headers: { 'User-Agent': 'follow-your-btc-bot' } });
@@ -24,25 +26,32 @@ function rsi(arr, n = 14) {
   }
   return out;
 }
+const sma = (arr, n) => arr.map((_, i) => i < n - 1 ? null : arr.slice(i - n + 1, i + 1).reduce((a, b) => a + b, 0) / n);
+function stoch(arr, n = 14) { return arr.map((v, i) => { if (i < n) return 0.5; const w = arr.slice(i - n + 1, i + 1), lo = Math.min(...w), hi = Math.max(...w); return hi > lo ? (v - lo) / (hi - lo) : 0.5; }); }
+function boll(arr, n = 20, k = 2.2) {
+  return arr.map((_, i) => { if (i < n - 1) return null; const w = arr.slice(i - n + 1, i + 1), m = w.reduce((a, b) => a + b, 0) / n;
+    const sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / n); return { mid: m, up: m + k * sd, lo: m - k * sd }; });
+}
+const candles = async g => (await getJSON('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=' + g))
+  .map(x => ({ t: x[0] * 1000, lo: x[1], hi: x[2], open: x[3], close: x[4], vol: x[5] })).sort((a, b) => a.t - b.t);
 
 let S = null;
 try { S = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
 
-// Bougies de 15 minutes, BTC-USD (Coinbase). Format: [time, low, high, open, close, volume], plus récente en premier.
-const raw = await getJSON('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=900');
-const c = raw.map(x => ({ t: x[0] * 1000, close: x[4] })).sort((a, b) => a.t - b.t);
-c.pop(); // la dernière bougie n'est pas terminée
-const closes = c.map(x => x.close);
-const e20 = ema(closes, 20), e50 = ema(closes, 50), r = rsi(closes);
+const h1 = await candles(3600); h1.pop();   // bougies d'une heure, la dernière n'est pas terminée
+const h6 = await candles(21600); h6.pop();  // bougies de 6 heures (contexte)
+let d1 = []; try { d1 = await candles(86400); } catch (e) { console.log('jour:', e.message); } // bougies d'un jour (MA 50 et 200 jours)
 let rate = S?.rate || 1.38;
 try { const j = await getJSON('https://api.coinbase.com/v2/exchange-rates?currency=USD'); rate = Number(j.data.rates.CAD) || rate; } catch {}
 const spot = Number((await getJSON('https://api.coinbase.com/v2/prices/BTC-USD/spot')).data.amount);
 const now = Date.now();
 
-if (!S) {
-  S = { version: 1, startedAt: now, endsAt: now + DAYS * 864e5, startPx: spot, startRate: rate,
-        inPos: true, lastT: c[c.length - 1].t, cooldown: 0, trades: [], equity: [] };
-  console.log('Nouveau départ à', spot);
+if (!S || S.version !== VERSION) { // remise à zéro : on garde le radar et les alertes du plan de vente
+  const keep = S ? { radar: S.radar, planAlerts: S.planAlerts, welcomed: S.welcomed } : {};
+  S = { version: VERSION, startedAt: now, endsAt: now + DAYS * 864e5, startPx: spot, startRate: rate, equity: [], ...keep,
+        patient: { inPos: true, entry: spot, sellPx: 0, lastT: h1[h1.length - 1].t, lastTradeT: 0, trades: [] } };
+  S.resetNotify = true;
+  console.log('Remise à zéro à', spot);
 }
 
 // --- Radar du marché : peur et avidité, calendrier macro, nouvelles (rafraîchi aux 30 min)
@@ -81,121 +90,97 @@ if (!RS.t || now - RS.t > 30 * 60e3) {
   RS.t = now;
   S.radar = RS;
 }
-// Pas d'achat dans l'heure qui précède une annonce macro majeure aux États-Unis (Fed, inflation, emploi)
-const bigSoon = (S.radar?.events || []).some(e => e.impact === 'High' && e.t > now && e.t - now < 60 * 60e3);
-
+// Pas d'achat dans les 2 heures qui précèdent une annonce macro majeure aux États-Unis (Fed, inflation, emploi)
 const running = now < S.endsAt;
-const nT0 = S.trades.length, nG0 = S.grid ? S.grid.trades.length : 0, nS0 = S.smart ? S.smart.trades.length : 0;
-if (running) {
-  for (let i = 0; i < c.length; i++) {
-    if (c[i].t <= S.lastT || i < 60) continue;
-    S.lastT = c[i].t;
-    if (S.cooldown > 0) { S.cooldown--; continue; }
-    const px = c[i].close, why = [];
-    if (S.inPos && px < e50[i] && e20[i] < e50[i] && r[i] < 45) {
-      why.push('tendance baissière (prix sous la moyenne 50, moyenne 20 sous la 50)', 'RSI ' + r[i].toFixed(0));
-      S.trades.push({ t: c[i].t, side: 'vente', px, rate, why: why.join(', ') });
-      S.inPos = false; S.cooldown = 4;
-    } else if (!S.inPos && e20[i] > e50[i] && px > e20[i] && r[i] > 52 && !(bigSoon && i === c.length - 1)) {
-      if ((S.radar?.mood || 0) <= -3) why.push('malgré des nouvelles négatives');
-      why.push('tendance haussière (moyenne 20 au-dessus de la 50, prix au-dessus)', 'RSI ' + r[i].toFixed(0));
-      S.trades.push({ t: c[i].t, side: 'achat', px, rate, why: why.join(', ') });
-      S.inPos = true; S.cooldown = 4;
-    }
-  }
-}
-// Bougies d'une minute (servent aux stratégies 2 et 3)
-let m = [];
-try {
-  m = (await getJSON('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60'))
-    .map(x => ({ t: x[0] * 1000, lo: x[1], hi: x[2], close: x[4] })).sort((a, b) => a.t - b.t);
-  m.pop();
-} catch (e) { console.log('bougies 1 min:', e.message); }
-// --- Stratégie 2 : petites transactions (vend à chaque hausse de STEP $ US, rachète à chaque baisse de STEP $ US)
-const STEP = 100;
-if (m.length) {
-  if (!S.grid) S.grid = { step: STEP, inPos: true, ref: spot, lastT: m[m.length - 1].t, trades: [] };
-  const G = S.grid;
-  if (running) for (const k of m) {
-    if (k.t <= G.lastT) continue;
-    G.lastT = k.t;
-    if (G.inPos && k.hi >= G.ref + G.step) { const px = G.ref + G.step; G.trades.push({ t: k.t, side: 'vente', px, rate, why: 'hausse de ' + G.step + ' $ US' }); G.inPos = false; G.ref = px; }
-    else if (!G.inPos && k.lo <= G.ref - G.step) { const px = G.ref - G.step; G.trades.push({ t: k.t, side: 'achat', px, rate, why: 'baisse de ' + G.step + ' $ US' }); G.inPos = true; G.ref = px; }
-  }
-  if (G.trades.length > 5000) G.trades = G.trades.slice(-5000);
-}
-
-// --- Stratégie 3 : intelligente.
-// Combine tendance, élan (RSI), volatilité, peur et avidité, ton des nouvelles et annonces macro.
-// Règle d'or : elle ne vend JAMAIS à perte. Elle vend dès que le gain couvre les frais (aller-retour) plus une marge,
-// et laisse courir avec un petit stop suiveur si le marché est fort. Elle ne rachète que si ça vaut les frais.
-let CFG = { feePct: 1, marginPct: 0.3 };
+let CFG = { feePct: 1, marginPct: 0.3, minScore: 75, minGapH: 6 };
 try { CFG = { ...CFG, ...JSON.parse(fs.readFileSync(new URL('./smart.json', import.meta.url), 'utf8')) }; } catch {}
-const FEE = CFG.feePct / 100, NEED = 2 * FEE + CFG.marginPct / 100; // gain minimum pour que l'aller-retour rapporte
-function volAt(j) { // mouvement moyen d'une bougie de 15 min, en %
-  let s = 0, n = 0; for (let k = Math.max(1, j - 13); k <= j; k++) { s += Math.abs(closes[k] / closes[k - 1] - 1); n++; } return n ? s / n : 0;
+const FEE = CFG.feePct / 100, NEED = 2 * FEE + CFG.marginPct / 100; // un aller-retour doit rapporter au moins ça
+const C1 = h1.map(x => x.close), R1 = rsi(C1), B1 = boll(C1);
+const C6 = h6.map(x => x.close), R6 = rsi(C6), E6a = ema(C6, 20), E6b = ema(C6, 50), S6a = sma(C6, 50), S6b = sma(C6, 200);
+const M12 = ema(C1, 12), M26 = ema(C1, 26), MACD = M12.map((v, i) => v - M26[i]), SIG = ema(MACD, 9), HIST = MACD.map((v, i) => v - SIG[i]);
+const SR = stoch(R1), V1 = h1.map(x => x.vol || 0);
+const CD = d1.map(x => x.close), D50 = sma(CD, 50), D200 = sma(CD, 200);
+const dMA = t => { let j = -1; for (let i = 0; i < d1.length; i++) if (d1[i].t <= t) j = i; return j >= 0 ? { ma50: D50[j], ma200: D200[j] } : {}; };
+function ctx6(t) { let j = -1; for (let i = 0; i < h6.length; i++) if (h6[i].t + 216e5 <= t + 36e5) j = i; return j; }
+function judge(i) {
+  const k = h1[i], px = k.close, b = B1[i], j = ctx6(k.t), fng = S.radar?.fng?.value, mood = S.radar?.mood || 0;
+  const w = h1.slice(Math.max(0, i - 167), i + 1), hi7 = Math.max(...w.map(x => x.hi)), lo7 = Math.min(...w.map(x => x.lo));
+  const bot = [], top = [];
+  // Creux probable
+  if (b && px <= b.lo) bot.push(['Prix sous la bande basse de Bollinger', 25]);
+  if (R1[i] <= 25) bot.push(['RSI 1 h ' + R1[i].toFixed(0) + ' : très survendu', 25]); else if (R1[i] < 30) bot.push(['RSI 1 h ' + R1[i].toFixed(0) + ' : survendu', 20]);
+  if (j >= 0 && R6[j] < 35) bot.push(['RSI 6 h ' + R6[j].toFixed(0) + ' : survendu', 15]);
+  if (fng != null && fng <= 25) bot.push(['Peur extrême (' + fng + ')', 15]);
+  if (px <= hi7 * 0.92) bot.push(['Chute de ' + ((1 - px / hi7) * 100).toFixed(0) + ' % depuis le sommet de 7 jours', 10]);
+  const upTurn = px > k.open && px > h1[i - 1].close && R1[i] > R1[i - 1];
+  if (upTurn) bot.push(['Rebond confirmé (bougie verte, RSI qui remonte)', 20]);
+  const D = dMA(k.t), mayer = D.ma200 ? px / D.ma200 : null;
+  if (mayer && mayer <= 0.85) bot.push(['Prix ' + ((1 - mayer) * 100).toFixed(0) + ' % sous la moyenne 200 jours (zone d\'accumulation)', 10]);
+  if (HIST[i] > HIST[i - 1] && HIST[i - 1] < 0 && HIST[i - 2] >= HIST[i - 1]) bot.push(['MACD 1 h qui se retourne à la hausse', 10]);
+  if (SR[i] <= 0.1) bot.push(['RSI stochastique au plancher', 10]);
+  const avgV = V1.slice(Math.max(0, i - 24), i).reduce((a, b) => a + b, 0) / Math.min(24, i);
+  if (avgV && V1[i - 1] >= 2 * avgV && h1[i - 1].close < h1[i - 1].open) bot.push(['Volume de panique (capitulation)', 10]);
+  if (j >= 1 && S6a[j] && S6b[j] && S6a[j] > S6b[j] && S6a[j - 1] <= S6b[j - 1]) bot.push(['Croisement doré MA 50 / MA 200 (6 h)', 10]);
+  if (mood <= -5) bot.push(['Nouvelles très négatives', -15]);
+  // Sommet probable
+  if (b && px >= b.up) top.push(['Prix au-dessus de la bande haute de Bollinger', 25]);
+  if (R1[i] >= 75) top.push(['RSI 1 h ' + R1[i].toFixed(0) + ' : très suracheté', 25]); else if (R1[i] > 70) top.push(['RSI 1 h ' + R1[i].toFixed(0) + ' : suracheté', 20]);
+  if (j >= 0 && R6[j] > 65) top.push(['RSI 6 h ' + R6[j].toFixed(0) + ' : suracheté', 15]);
+  if (fng != null && fng >= 70) top.push(['Avidité (' + fng + ')', 15]);
+  if (px >= lo7 * 1.08) top.push(['Hausse de ' + ((px / lo7 - 1) * 100).toFixed(0) + ' % depuis le creux de 7 jours', 10]);
+  const downTurn = px < k.open && px < h1[i - 1].close && R1[i] < R1[i - 1];
+  if (downTurn) top.push(['Essoufflement confirmé (bougie rouge, RSI qui baisse)', 20]);
+  if (mayer && mayer >= 2.4) top.push(['Prix à ' + mayer.toFixed(1) + ' fois la moyenne 200 jours (zone de sommet historique)', 15]);
+  else if (mayer && mayer >= 1.6) top.push(['Prix ' + ((mayer - 1) * 100).toFixed(0) + ' % au-dessus de la moyenne 200 jours', 5]);
+  if (HIST[i] < HIST[i - 1] && HIST[i - 1] > 0 && HIST[i - 2] <= HIST[i - 1]) top.push(['MACD 1 h qui se retourne à la baisse', 10]);
+  if (SR[i] >= 0.9) top.push(['RSI stochastique au plafond', 10]);
+  if (avgV && V1[i - 1] >= 2 * avgV && h1[i - 1].close > h1[i - 1].open) top.push(['Volume d\'euphorie', 10]);
+  if (j >= 1 && S6a[j] && S6b[j] && S6a[j] < S6b[j] && S6a[j - 1] >= S6b[j - 1]) top.push(['Croisement de la mort MA 50 / MA 200 (6 h)', 10]);
+  if (mood >= 5) top.push(['Nouvelles très positives', -15]);
+  const info = [];
+  if (D.ma50) info.push(['Prix ' + (px >= D.ma50 ? 'au-dessus' : 'sous') + ' la moyenne 50 jours (' + Math.round(D.ma50).toLocaleString('fr-CA') + ' $ US)', px >= D.ma50 ? 1 : -1]);
+  if (D.ma200) info.push(['Prix ' + (px >= D.ma200 ? 'au-dessus' : 'sous') + ' la moyenne 200 jours (' + Math.round(D.ma200).toLocaleString('fr-CA') + ' $ US)', px >= D.ma200 ? 1 : -1]);
+  if (D.ma50 && D.ma200) info.push([D.ma50 > D.ma200 ? 'MA 50 jours au-dessus de la MA 200 : marché haussier de fond' : 'MA 50 jours sous la MA 200 : marché baissier de fond', D.ma50 > D.ma200 ? 1 : -1]);
+  info.push(['MACD 1 h ' + (HIST[i] >= 0 ? 'positif' : 'négatif'), HIST[i] >= 0 ? 1 : -1]);
+  const sum = a => Math.max(0, Math.min(100, a.reduce((s, x) => s + x[1], 0)));
+  const bull6 = j >= 0 && E6a[j] > E6b[j] && C6[j] > E6a[j];
+  return { px, b, bot, top, info, botScore: sum(bot), topScore: sum(top), upTurn, downTurn, bull6,
+           toMid: b ? Math.abs(b.mid / px - 1) : 0 };
 }
-function scoreAt(j) {
-  const p = [], px = closes[j], fng = S.radar?.fng?.value, mood = S.radar?.mood || 0;
-  if (e20[j] > e50[j]) p.push(['Tendance haussière', 1]); else p.push(['Tendance baissière', -1]);
-  if (px > e20[j]) p.push(['Prix au-dessus de sa moyenne', 1]); else p.push(['Prix sous sa moyenne', -1]);
-  if (r[j] > 75) p.push(['RSI ' + r[j].toFixed(0) + ' : surchauffe', -1]);
-  else if (r[j] < 30) p.push(['RSI ' + r[j].toFixed(0) + ' : survendu, rebond possible', 1]);
-  else if (r[j] >= 52 && r[j] > r[j - 1]) p.push(['RSI ' + r[j].toFixed(0) + ' en hausse', 1]);
-  else if (r[j] <= 45 && r[j] < r[j - 1]) p.push(['RSI ' + r[j].toFixed(0) + ' en baisse', -1]);
-  if (fng != null && fng <= 20) p.push(['Peur extrême (' + fng + ') : souvent proche d\'un creux', 1]);
-  else if (fng != null && fng >= 80) p.push(['Avidité extrême (' + fng + ') : souvent proche d\'un sommet', -1]);
-  if (mood >= 2) p.push(['Nouvelles positives', 1]); else if (mood <= -3) p.push(['Nouvelles négatives', -1]);
-  return { score: p.reduce((a, x) => a + x[1], 0), parts: p };
-}
-if (m.length && closes.length > 60) {
-  if (!S.smart) {
-    const t0 = Math.max(S.startedAt, m[0].t - 1);
-    const k0 = m.find(k => k.t >= t0);
-    S.smart = { inPos: true, entry: k0 ? k0.close : spot, armed: false, peak: 0, sellPx: 0, outSince: 0, lastT: t0, trades: [] };
-  }
-  const M = S.smart;
-  let j = 0;
-  if (running) for (const k of m) {
-    if (k.t <= M.lastT) continue;
-    M.lastT = k.t;
-    while (j + 1 < c.length && c[j + 1].t + 900e3 <= k.t) j++; // dernière bougie de 15 min terminée
-    if (j < 55) continue;
-    const { score, parts } = scoreAt(j), vol = volAt(j), trail = Math.max(0.004, vol);
-    const macro = (S.radar?.events || []).some(e => e.impact === 'High' && e.t > k.t && e.t - k.t < 60 * 60e3);
-    const sum = parts.map(x => (x[1] > 0 ? '+ ' : '− ') + x[0]).join(' · ');
+const nP0 = S.patient.trades.length;
+if (running) {
+  const M = S.patient;
+  for (let i = 60; i < h1.length; i++) {
+    const k = h1[i]; if (k.t <= M.lastT) continue; M.lastT = k.t;
+    const J = judge(i);
+    const gapOk = k.t - M.lastTradeT >= CFG.minGapH * 36e5;
+    const macro = (S.radar?.events || []).some(e => e.impact === 'High' && e.t > k.t && e.t - k.t < 2 * 36e5);
+    const list = a => a.filter(x => x[1] > 0).map(x => x[0]).join(' · ');
     if (M.inPos) {
-      const target = M.entry * (1 + NEED);
-      if (!M.armed && k.hi >= target) {
-        if (score >= 2) { M.armed = true; M.peak = k.hi; }  // marché fort : on laisse courir, gain minimum verrouillé
-        else { M.trades.push({ t: k.t, side: 'vente', px: target, rate, why: `gain net atteint (+${(NEED * 100).toFixed(1)} % sur l'achat à ${Math.round(M.entry)} $ US, frais payés). ${sum}` });
-               M.inPos = false; M.sellPx = target; M.outSince = k.t; }
-      } else if (M.armed) {
-        M.peak = Math.max(M.peak, k.hi);
-        const stop = Math.max(target, M.peak * (1 - trail));
-        if (k.lo <= stop || score <= 0) {
-          const px = k.lo <= stop ? stop : Math.max(target, k.close);
-          M.trades.push({ t: k.t, side: 'vente', px, rate, why: `prise de profit après avoir laissé courir (sommet ${Math.round(M.peak)} $ US, +${((px / M.entry - 1) * 100).toFixed(1)} % sur l'achat). ${sum}` });
-          M.inPos = false; M.armed = false; M.sellPx = px; M.outSince = k.t;
-        }
+      const gain = J.px / M.entry - 1;
+      if (gapOk && J.topScore >= CFG.minScore && J.downTurn && gain >= NEED && J.toMid >= NEED / 2) {
+        M.trades.push({ t: k.t, side: 'vente', px: J.px, rate, score: J.topScore,
+          why: `sommet probable (conviction ${J.topScore}/100), +${(gain * 100).toFixed(1)} % sur son achat, frais couverts. ${list(J.top)}` });
+        M.inPos = false; M.sellPx = J.px; M.lastTradeT = k.t;
       }
-    } else if (!macro) {
-      const px = k.close, dip = px <= M.sellPx * (1 - NEED);
-      const strong = score >= 3 && vol * 6 > NEED;           // le mouvement attendu vaut les frais
-      const late = k.t - M.outSince > 24 * 36e5 && score >= 2; // dehors depuis 24 h et le marché repart
-      if (dip || strong || late) { // dip : le gain est verrouillé dès que le rachat couvre les frais
-        const why = dip ? `rachat ${((1 - px / M.sellPx) * 100).toFixed(1)} % sous la vente : l'aller-retour a rapporté plus que les frais`
-          : strong ? 'tendance forte, pour ne pas rater la hausse' : 'dehors depuis 24 h et le marché repart';
-        M.trades.push({ t: k.t, side: 'achat', px, rate, why: why + '. ' + sum });
-        M.inPos = true; M.entry = px; M.armed = false; M.peak = 0;
+    } else if (gapOk && !macro) {
+      const locked = J.px <= M.sellPx * (1 - NEED);
+      if (J.botScore >= CFG.minScore && J.upTurn && locked) {
+        M.trades.push({ t: k.t, side: 'achat', px: J.px, rate, score: J.botScore,
+          why: `creux probable (conviction ${J.botScore}/100), ${((1 - J.px / M.sellPx) * 100).toFixed(1)} % sous sa vente : plus de BTC qu'avant, frais payés. ${list(J.bot)}` });
+        M.inPos = true; M.entry = J.px; M.lastTradeT = k.t;
+      } else if (J.bull6 && J.px >= M.sellPx * 1.05) {
+        M.trades.push({ t: k.t, side: 'achat', px: J.px, rate, score: 0,
+          why: 'le marché repart nettement à la hausse (tendance 6 h haussière, 5 % au-dessus de sa vente) : il rachète pour ne pas rater la montée, quitte à perdre un peu' });
+        M.inPos = true; M.entry = J.px; M.lastTradeT = k.t;
       }
     }
   }
-  const jl = c.length - 1, sc = scoreAt(jl);
-  M.last = { score: sc.score, parts: sc.parts, vol: volAt(jl), needPct: NEED * 100, feePct: CFG.feePct,
-             target: M.inPos ? M.entry * (1 + NEED) : null, rebuy: !M.inPos ? M.sellPx * (1 - NEED) : null };
+  const J = judge(h1.length - 1);
+  M.last = { botScore: J.botScore, topScore: J.topScore, bot: J.bot, top: J.top, info: J.info, rsi1: R1[R1.length - 1], needPct: NEED * 100, feePct: CFG.feePct,
+             minScore: CFG.minScore, target: M.inPos ? M.entry * (1 + NEED) : null, rebuy: !M.inPos ? M.sellPx * (1 - NEED) : null,
+             bandLo: J.b?.lo, bandUp: J.b?.up };
 }
-
 S.equity.push({ t: now, px: spot });
 
 // --- Notifications (ntfy) pour les nouveaux signaux
@@ -206,22 +191,11 @@ async function notify(title, message, tags) {
   } catch (e) { console.log('ntfy:', e.message); }
 }
 const usdFmt = n => Math.round(n).toLocaleString('fr-CA') + ' $ US';
-for (const t of S.trades.slice(nT0)) {
-  await notify((t.side === 'vente' ? 'VENDS' : 'ACHÈTE') + ' — bot Tendance (simulation)',
-    `${t.side === 'vente' ? 'Vente' : 'Achat'} à ${usdFmt(t.px)}. Raison : ${t.why}.`, [t.side === 'vente' ? 'red_circle' : 'green_circle']);
-}
-for (const t of (S.smart?.trades || []).slice(nS0)) {
-  await notify((t.side === 'vente' ? 'VENDS' : 'ACHÈTE') + ' — bot Intelligent (simulation)',
+for (const t of S.patient.trades.slice(nP0)) {
+  await notify((t.side === 'vente' ? 'VENDS' : 'ACHÈTE') + ' — bot Patient (simulation)',
     `${t.side === 'vente' ? 'Vente' : 'Achat'} à ${usdFmt(t.px)}. ${t.why}`, [t.side === 'vente' ? 'moneybag' : 'green_circle']);
 }
-if (S.grid) {
-  const g = S.grid.trades.slice(nG0);
-  if (g.length) {
-    const v = g.filter(x => x.side === 'vente').length, a = g.length - v, l = g[g.length - 1];
-    await notify('Bot Petites transactions (simulation)',
-      `${v} vente${v > 1 ? 's' : ''}, ${a} achat${a > 1 ? 's' : ''} depuis 10 min. Dernier : ${l.side} à ${usdFmt(l.px)}.`, ['repeat']);
-  }
-}
+if (S.resetNotify) { delete S.resetNotify; await notify('Bot remis à zéro : stratégie Patient', `Départ à ${usdFmt(spot)} pour ${DAYS} jours. Il agit seulement quand plusieurs signaux montrent un creux ou un sommet probable et que le gain dépasse les frais.`, ['hourglass']); }
 // --- Plan de sortie (vraies alertes sur le vrai prix, pas une simulation)
 try {
   const plan = JSON.parse(fs.readFileSync(new URL('./plan.json', import.meta.url), 'utf8'));
@@ -251,10 +225,9 @@ try {
   A.lastCad = pc; A.plan = plan;
 } catch (e) { console.log('plan:', e.message); }
 if (!S.welcomed) { S.welcomed = true; await notify('Follow Your BTC : notifications activées', 'Tu recevras ici les signaux d\'achat et de vente du bot (simulation).', ['bell']); }
-if (!running && !S.doneNotified) { S.doneNotified = true; await notify('Simulation de 5 jours terminée', 'Ouvre Follow Your BTC pour voir si le bot a battu le fait de garder tes BTC.', ['checkered_flag']); }
+if (!running && !S.doneNotified) { S.doneNotified = true; await notify(`Simulation de ${DAYS} jours terminée`, 'Ouvre Follow Your BTC pour voir si le bot a battu le fait de garder tes BTC.', ['checkered_flag']); }
 if (S.equity.length > 3000) S.equity = S.equity.filter((_, i) => i % 2 === 0);
-const i = closes.length - 1;
-S.last = { t: now, px: spot, rate, ema20: e20[i], ema50: e50[i], rsi: r[i], running };
+S.last = { t: now, px: spot, rate, running };
 S.rate = rate;
 fs.writeFileSync(FILE, JSON.stringify(S));
-console.log(running ? 'En cours' : 'Terminé', S.inPos ? 'en BTC' : 'en dollars', 'trades:', S.trades.length, 'prix:', spot);
+console.log(running ? 'En cours' : 'Terminé', S.patient.inPos ? 'en BTC' : 'en dollars', 'trades:', S.patient.trades.length, 'prix:', spot);
