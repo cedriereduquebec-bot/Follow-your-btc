@@ -107,6 +107,8 @@ ul.l li{margin-bottom:6px}
 @media(max-width:600px){table{font-size:13px}.kpi .fig{font-size:19px}}
 body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-child(n+5),#scen td:nth-child(n+2),#simOut .fig,#tip){filter:blur(9px);user-select:none}
 .eye{background:transparent;border:1px solid #333a40;color:#cfd5da;min-height:40px;padding:0 12px;font-size:14px}
+body:not(.wOpen) :is(#wallet,#tpl,#v-apercu>section){display:none!important}
+#walletBtn{margin-top:16px;width:100%;max-width:420px;min-height:52px;font-size:17px}
 .flash{animation:fl 1s}@keyframes fl{0%{color:#ffd166}100%{}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -135,6 +137,8 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
    <div id="hDay" class="row" style="gap:8px 18px;font-size:16px;margin-top:8px;color:#cfd5da;flex-wrap:wrap"></div>
   </div>
   <div id="connBanner"></div>
+  <button type="button" id="walletBtn" aria-expanded="false" aria-controls="wallet">Voir mon portefeuille</button>
+  <div id="wallet" style="margin-top:18px">
   <div class="lab">Valeur de tes <span id="qtyLab">BTC</span> en ce moment</div>
   <div class="big" id="value">—</div>
   <div class="pl" id="pl">En attente du prix</div>
@@ -145,6 +149,7 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
    <div class="kpi"><div class="lab">Investi au total</div><div class="fig" id="kCost">—</div><small id="kCostS">frais inclus</small></div>
   </div>
   <div id="exitBox" style="margin-top:14px"></div>
+  </div>
   <form class="row" id="manualForm" style="margin-top:14px" hidden>
    <label class="lab" style="flex:1 1 160px">Prix entré à la main ($ CA)<input id="manual" type="number" inputmode="decimal" min="0" placeholder="ex. 105000"></label>
    <button type="submit" style="align-self:end">Utiliser ce prix</button>
@@ -629,6 +634,7 @@ $('privBtn').onclick=()=>setPriv(!document.body.classList.contains('priv'));
 try{if(localStorage.getItem('btc-priv'))setPriv(true)}catch(e){}
 
 render();
+$('walletBtn').onclick=()=>{const on=!document.body.classList.contains('wOpen');document.body.classList.toggle('wOpen',on);$('walletBtn').setAttribute('aria-expanded',on);$('walletBtn').textContent=on?'Cacher mon portefeuille':'Voir mon portefeuille';if(on){render();setTimeout(()=>$('wallet').scrollIntoView({behavior:'smooth',block:'start'}),50)}};
 
 function showSetup(){const d=new Date();$('sTo').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');$('setup').hidden=false;setTimeout(()=>$('sQty').focus(),50)}
 $('setupForm').addEventListener('submit',e=>{e.preventDefault();const q=num($('sQty').value),c=num($('sCost').value);if(!q||!c)return;
