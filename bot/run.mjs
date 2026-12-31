@@ -47,7 +47,7 @@ const spot = Number((await getJSON('https://api.coinbase.com/v2/prices/BTC-USD/s
 const now = Date.now();
 
 if (!S || S.version !== VERSION) { // remise à zéro : on garde le radar et les alertes du plan de vente
-  const keep = S ? { radar: S.radar, planAlerts: S.planAlerts, welcomed: S.welcomed } : {};
+  const keep = S ? { radar: S.radar, planAlerts: S.planAlerts, welcomed: S.welcomed, px: S.px } : {};
   S = { version: VERSION, startedAt: now, endsAt: now + DAYS * 864e5, startPx: spot, startRate: rate, equity: [], ...keep,
         patient: { inPos: true, entry: spot, sellPx: 0, lastT: h1[h1.length - 1].t, lastTradeT: 0, trades: [] } };
   S.resetNotify = true;
@@ -184,10 +184,10 @@ if (running) {
 S.equity.push({ t: now, px: spot });
 
 // --- Notifications (ntfy) pour les nouveaux signaux
-async function notify(title, message, tags) {
+async function notify(title, message, tags, priority = 4, click = APP) {
   try {
     await fetch('https://ntfy.sh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: NTFY_TOPIC, title, message, tags, click: APP, priority: 4 }) });
+      body: JSON.stringify({ topic: NTFY_TOPIC, title, message, tags, click, priority }) });
   } catch (e) { console.log('ntfy:', e.message); }
 }
 const usdFmt = n => Math.round(n).toLocaleString('fr-CA') + ' $ US';
@@ -197,6 +197,65 @@ for (const t of S.patient.trades.slice(nP0)) {
 }
 if (process.env.TEST_NOTIFY) await notify('Test : alertes Follow Your BTC', 'Si tu vois ceci, tes alertes fonctionnent. Les signaux du bot et de ton plan de vente arriveront ici.', ['white_check_mark']);
 if (S.resetNotify) { delete S.resetNotify; await notify('Bot remis à zéro : stratégie Patient', `Départ à ${usdFmt(spot)} pour ${DAYS} jours. Il agit seulement quand plusieurs signaux montrent un creux ou un sommet probable et que le gain dépasse les frais.`, ['hourglass']); }
+// --- Alertes de marché (prix public seulement, aucun montant personnel)
+try {
+  const HOME = APP.replace('#bot', '#apercu');
+  const X = S.px || (S.px = { k: Math.floor(spot / 1000), sent: {} });
+  const day = new Date(now).toISOString().slice(0, 10), once = async (key, ...a) => { if (X.sent[key]) return; X.sent[key] = now; await notify(...a); };
+  const ch24 = h1.length > 24 ? (spot / h1[h1.length - 24].close - 1) * 100 : 0;
+  const pct = n => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(1).replace('.', ',') + ' %';
+  // 1) Chaque mouvement de 1 000 $ US (nouveau millier franchi)
+  if (Math.floor(spot / 1000) >= X.k + 1) {
+    X.k = Math.floor(spot / 1000);
+    await notify(`▲ BTC au-dessus de ${usdFmt(X.k * 1000)}`, `Prix : ${usdFmt(spot)} (${pct(ch24)} en 24 h).`, ['chart_with_upwards_trend'], 3, HOME);
+  } else if (Math.ceil(spot / 1000) <= X.k - 1) {
+    X.k = Math.ceil(spot / 1000);
+    await notify(`▼ BTC sous ${usdFmt(X.k * 1000)}`, `Prix : ${usdFmt(spot)} (${pct(ch24)} en 24 h).`, ['chart_with_downwards_trend'], 3, HOME);
+  }
+  // 2) Mouvement fort sur 24 h (5 % et 10 %), une fois par jour et par sens
+  for (const lim of [10, 5]) {
+    if (ch24 >= lim) { await once(day + 'up' + lim, `Forte hausse : ${pct(ch24)} en 24 h`, `BTC à ${usdFmt(spot)}. Les grosses hausses attirent souvent de la volatilité : garde ton plan en tête.`, ['rocket'], 4, HOME); break; }
+    if (ch24 <= -lim) { await once(day + 'dn' + lim, `Forte baisse : ${pct(ch24)} en 24 h`, `BTC à ${usdFmt(spot)}. Pas de panique : ton plan de vente ne dépend pas d'une journée.`, ['warning'], 4, HOME); break; }
+  }
+  // 3) Le prix franchit la moyenne 200 jours (signal de tendance de fond très suivi)
+  const D = dMA(now);
+  if (D.ma200) {
+    const above = spot >= D.ma200;
+    if (X.above200 != null && above !== X.above200)
+      await notify(above ? 'BTC repasse au-dessus de sa moyenne 200 jours' : 'BTC passe sous sa moyenne 200 jours',
+        `Prix ${usdFmt(spot)}, moyenne 200 jours ${usdFmt(D.ma200)}. ${above ? 'Historiquement, un signal que la tendance de fond redevient haussière.' : 'Historiquement, un signal de faiblesse de fond.'}`, [above ? 'green_circle' : 'red_circle'], 4, HOME);
+    X.above200 = above;
+  }
+  // 4) Croisement MA 50 / MA 200 jours (croisement doré ou de la mort)
+  if (D.ma50 && D.ma200) {
+    const gold = D.ma50 > D.ma200;
+    if (X.gold != null && gold !== X.gold)
+      await notify(gold ? 'Croisement doré sur le BTC' : 'Croisement de la mort sur le BTC', `La moyenne 50 jours (${usdFmt(D.ma50)}) passe ${gold ? 'au-dessus' : 'sous'} la moyenne 200 jours (${usdFmt(D.ma200)}).`, ['bar_chart'], 4, HOME);
+    X.gold = gold;
+  }
+  // 5) Peur ou avidité extrême (quand on y entre)
+  const f = S.radar?.fng?.value;
+  if (f != null) {
+    const zone = f <= 15 ? 'peur' : f >= 80 ? 'avidite' : 'neutre';
+    if (X.fz && zone !== X.fz && zone !== 'neutre')
+      await notify(zone === 'peur' ? `Peur extrême sur le marché (${f}/100)` : `Avidité extrême sur le marché (${f}/100)`, zone === 'peur' ? 'Historiquement, les périodes de peur extrême sont plus proches des creux que des sommets.' : 'Historiquement, l\'avidité extrême arrive souvent près des sommets. Bon moment pour revoir ton plan de vente.', ['thermometer'], 3, HOME);
+    X.fz = zone;
+  }
+  // 6) Annonce économique majeure aux États-Unis dans l'heure
+  for (const e of S.radar?.events || []) {
+    if (e.impact === 'High' && e.t > now && e.t - now <= 60 * 60e3)
+      await once('ev' + e.t + e.title, `Dans moins d'une heure : ${e.title}`, `Annonce majeure aux États-Unis${e.forecast ? ' (prévu : ' + e.forecast + ')' : ''}. Le BTC bouge souvent fort à ce moment-là.`, ['calendar'], 3, HOME);
+  }
+  // 7) Le bot Patient s'approche d'une décision (60/100), une fois par montée
+  const L = S.patient?.last;
+  if (L) {
+    for (const [k, v, lab] of [['wb', L.botScore, 'un creux probable (achat)'], ['wt', L.topScore, 'un sommet probable (vente)']]) {
+      if (v >= 60 && !X[k]) { X[k] = 1; await notify(`Le bot Patient surveille ${lab}`, `Conviction ${v}/100. Il agit à ${L.minScore}/100. Prix : ${usdFmt(spot)}.`, ['eyes'], 3); }
+      if (v < 40) X[k] = 0;
+    }
+  }
+  for (const k of Object.keys(X.sent)) if (now - X.sent[k] > 10 * 864e5) delete X.sent[k];
+} catch (e) { console.log('alertes marché:', e.message); }
 // --- Plan de sortie (vraies alertes sur le vrai prix, pas une simulation)
 try {
   const plan = JSON.parse(fs.readFileSync(new URL('./plan.json', import.meta.url), 'utf8'));
