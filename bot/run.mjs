@@ -195,6 +195,7 @@ for (const t of S.patient.trades.slice(nP0)) {
   await notify((t.side === 'vente' ? 'VENDS' : 'ACHÈTE') + ' — bot Patient (simulation)',
     `${t.side === 'vente' ? 'Vente' : 'Achat'} à ${usdFmt(t.px)}. ${t.why}`, [t.side === 'vente' ? 'moneybag' : 'green_circle']);
 }
+if (process.env.TEST_NOTIFY) await notify('Test : alertes Follow Your BTC', 'Si tu vois ceci, tes alertes fonctionnent. Les signaux du bot et de ton plan de vente arriveront ici.', ['white_check_mark']);
 if (S.resetNotify) { delete S.resetNotify; await notify('Bot remis à zéro : stratégie Patient', `Départ à ${usdFmt(spot)} pour ${DAYS} jours. Il agit seulement quand plusieurs signaux montrent un creux ou un sommet probable et que le gain dépasse les frais.`, ['hourglass']); }
 // --- Plan de sortie (vraies alertes sur le vrai prix, pas une simulation)
 try {
