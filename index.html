@@ -37,7 +37,8 @@ nav a:hover{color:#fff}
 nav a[aria-current=page]{background:#e8251a;color:#fff}
 @media(max-width:900px){
  nav{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;border-radius:0;border:0;border-top:1px solid #262b30;background:#0b0d0fF2;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;gap:0}
- nav a{flex:1 1 0;flex-direction:column;gap:3px;padding:6px 2px;font-size:11px;font-weight:600;border-radius:10px;min-height:52px;justify-content:center}
+ nav a{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:6px 1px;font-size:11px;font-weight:600;border-radius:10px;min-height:52px;justify-content:center}
+ nav a span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
  nav a[aria-current=page]{background:transparent;color:#ff4d42}
  nav a[aria-current=page] svg{stroke-width:2.4}
  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
@@ -109,6 +110,7 @@ body.priv :is(#value,#pl,.kpi .fig,#tpl,#ledger td,#ledgerSum,#years td:nth-chil
 .eye{background:transparent;border:1px solid #333a40;color:#cfd5da;min-height:40px;padding:0 12px;font-size:14px}
 body:not(.wOpen) :is(#wallet,#tpl,#v-apercu>section){display:none!important}
 #walletBtn{margin-top:16px;width:100%;max-width:420px;min-height:52px;font-size:17px}
+.btnL{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 16px;border-radius:6px;background:var(--red);color:#fff;font-weight:700;text-decoration:none;font-size:16px;text-align:center}
 .flash{animation:fl 1s}@keyframes fl{0%{color:#ffd166}100%{}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -124,7 +126,7 @@ body:not(.wOpen) :is(#wallet,#tpl,#v-apercu>section){display:none!important}
  <span id="tage" class="live" style="font-size:12px"></span>
  <button type="button" class="eye" id="privBtn" aria-pressed="false">Masquer les montants</button>
  <nav id="nav">
-  <a href="#apercu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Aperçu</span></a><a href="#achats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Mes achats</span></a><a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg><span>Mon plan</span></a><a href="#scenarios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-6"/></svg><span>Scénarios</span></a><a href="#bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16.5h6"/></svg><span>Bot</span></a>
+  <a href="#apercu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Aperçu</span></a><a href="#achats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Achats</span></a><a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg><span>Plan</span></a><a href="#scenarios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 5-6"/></svg><span>Scénarios</span></a><a href="#bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16.5h6"/></svg><span>Bot</span></a>
  </nav>
 </div></div>
 
@@ -273,12 +275,13 @@ body:not(.wOpen) :is(#wallet,#tpl,#v-apercu>section){display:none!important}
  <div class="card" id="radar" style="margin-top:16px"><h3>Radar du marché</h3><div id="radarBody" class="note">Chargement…</div></div>
  <p class="note" style="margin-top:8px">Le bot tourne 24 h sur 24 sur GitHub, même quand ton téléphone est fermé. Il achète et vend <b>en simulation</b> à partir de tes BTC, avec de vrais prix. Aucun vrai argent n'est touché. Après 14 jours, tu compares avec le fait d'avoir simplement gardé tes BTC.</p>
  <div class="card" style="margin-top:20px"><h3>Recevoir les signaux sur ton cell</h3>
-  <ol class="note" style="padding-left:20px;margin:0">
-   <li>Installe l'app gratuite <b>ntfy</b> (App Store ou Google Play).</li>
-   <li>Touche « + » et abonne-toi au sujet <b>fybtc-0248632d0416e500</b>. Laisse le serveur par défaut (ntfy.sh).</li>
-   <li>Tu recevras « VENDS » ou « ACHÈTE » à chaque signal, avec le prix. Toucher la notif ouvre cette page.</li>
-  </ol>
-  <p class="note">Tu peux aussi les voir dans un navigateur : <a href="https://ntfy.sh/fybtc-0248632d0416e500">ntfy.sh/fybtc-0248632d0416e500</a></p></div>
+  <p class="note" style="margin-top:0">Deux touchers, une seule fois. Après, chaque « VENDS » ou « ACHÈTE » du bot et chaque alerte de ton plan de vente arrive sur ton cell, même app fermée.</p>
+  <div class="row" style="flex-direction:column;align-items:stretch;gap:10px;max-width:420px">
+   <a class="btnL" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">1. Installer l'app ntfy (gratuite)</a>
+   <a class="btnL" href="ntfy://ntfy.sh/fybtc-0248632d0416e500?display=Follow%20Your%20BTC">2. Activer mes alertes</a>
+  </div>
+  <p class="note">Le bouton 2 ouvre ntfy et t'abonne tout seul. Pour recevoir les alertes sans délai, ouvre ntfy, touche « Follow Your BTC », puis active « Livraison instantanée ». Sur iPhone, installe ntfy dans l'App Store et abonne-toi au sujet <b>fybtc-0248632d0416e500</b>.</p></div>
+
  <h3 style="margin-top:20px">Les règles du bot</h3>
  <ul class="l note"><li><b>Il est patient :</b> la plupart du temps, il ne fait rien. Il regarde le prix chaque heure et note deux convictions sur 100 : « creux probable » et « sommet probable ».</li>
  <li><b>Ce qu'il regarde :</b> les moyennes mobiles 50 et 200 jours (et le multiple de Mayer, prix divisé par la MA 200), les croisements doré et de la mort MA 50 / MA 200, le MACD, le RSI sur 1 h et sur 6 h, le RSI stochastique, les bandes de Bollinger, les volumes de panique ou d'euphorie, l'indice de peur et d'avidité, la chute ou la hausse sur 7 jours, le ton des nouvelles et les annonces de la Fed. Il attend aussi une bougie de retournement pour ne pas acheter un couteau qui tombe.</li>
